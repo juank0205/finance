@@ -22,7 +22,8 @@ import (
 // Package is Google Wallet's Android package name, confirmed on the real phone.
 const Package = "com.google.android.apps.walletnfcrel"
 
-// Event is one notification as the phone sends it: the fields Android posted, untouched.
+// Event is one notification as the phone sends it: the fields Android posted, untouched. It is also
+// the raw_events payload on the Pi, as JSON; posted_at is RFC 3339.
 type Event struct {
 	Package   string    `json:"package_name"`
 	ChannelID string    `json:"channel_id"`
