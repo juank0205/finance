@@ -1,5 +1,9 @@
 {
 	admin off
+	# Only port 8443 is published, so no HTTP-to-HTTPS redirect listener on :80.
+	auto_https disable_redirects
+	# On the PC Caddy uses its own CA for localhost; a read-only container cannot add it to a trust store.
+	skip_install_trust
 }
 
 (security_headers) {

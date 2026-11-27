@@ -14,7 +14,7 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w" -o /out/app ./cmd/${CMD} \
- && mkdir -m 0700 /out/data
+ && mkdir -p /out/rootfs/data && chmod 0700 /out/rootfs/data
 
 FROM public.ecr.aws/awsguru/aws-lambda-adapter:1.1.0 AS adapter
 
@@ -32,6 +32,7 @@ ENTRYPOINT ["/app"]
 # empty named volume takes this directory's owner and mode, so only nonroot can read the database.
 FROM gcr.io/distroless/static-debian12:nonroot AS edge
 COPY --from=build /out/app /app
-COPY --from=build --chown=65532:65532 /out/data /data
+# Copy the parent: COPY of a directory copies its contents into a new 0755 directory, losing the mode.
+COPY --from=build --chown=65532:65532 /out/rootfs/ /
 USER nonroot:nonroot
 ENTRYPOINT ["/app"]

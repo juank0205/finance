@@ -37,10 +37,11 @@ docker compose logs parser
 
 Without `-cert`, Caddy refuses the TLS handshake; with a wrong HMAC key, `ingest-api` answers 401.
 
-To look inside the database (dev only; the images have no shell):
+To look inside the database (dev only; the images have no shell). In Git Bash, `MSYS_NO_PATHCONV=1`
+stops it rewriting `/data` into a Windows path:
 
 ```bash
-docker run --rm -v finance-edge_edge-data:/data alpine sh -c \
+MSYS_NO_PATHCONV=1 docker run --rm -v finance-edge_edge-data:/data alpine sh -c \
   "apk add -q sqlite && sqlite3 /data/edge.db 'select id, status, error from raw_events; select * from transactions;'"
 ```
 

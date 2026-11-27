@@ -15,6 +15,9 @@ CLIENT_DAYS=730
 
 usage() { sed -n '2,10p' "$0" >&2; exit 2; }
 
+# With path conversion off, Windows' openssl cannot open Git Bash paths like /c/Users/...; hand it C:/Users/...
+native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+
 client_ext() {
   printf '%s\n' \
     'basicConstraints = critical, CA:false' \
@@ -36,7 +39,7 @@ cmd=${1:-}
 case "$cmd" in
   init)
     [ $# -eq 2 ] || usage
-    dir=$2
+    dir=$(native "$2")
     [ ! -e "$dir/ca.key" ] || { echo "$dir/ca.key exists; refusing to overwrite" >&2; exit 1; }
     mkdir -p "$dir" && chmod 700 "$dir"
     (umask 077 && openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$dir/ca.key")
@@ -48,7 +51,7 @@ case "$cmd" in
     ;;
   client)
     [ $# -eq 4 ] || usage
-    dir=$2 name=$3 out=$4
+    dir=$(native "$2") name=$3 out=$(native "$4")
     mkdir -p "$out"
     (umask 077 && openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$out/$name.key")
     openssl req -new -key "$out/$name.key" -subj "/CN=$name" -out "$out/$name.csr"
@@ -57,7 +60,7 @@ case "$cmd" in
     ;;
   csr)
     [ $# -eq 4 ] || usage
-    sign "$2" "$3" "$4"
+    sign "$(native "$2")" "$(native "$3")" "$(native "$4")"
     ;;
   *) usage ;;
 esac
