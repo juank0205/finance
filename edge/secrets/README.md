@@ -5,7 +5,7 @@ Everything in this folder except this README is git-ignored. Create these files 
 | File | What | How |
 |---|---|---|
 | `ingest_hmac_key.txt` | Key the phone uses to sign events | `openssl rand -base64 32 > ingest_hmac_key.txt` (also stored in the Android Keystore) |
-| `client-ca.crt` | Private CA that signs the phone's client cert | Generated in phase 2 (CA key stays **offline**, not on the Pi) |
+| `client-ca.crt` | Private CA that signs the phone's client cert | `../scripts/ca.sh init <ca-dir>`, then copy `ca.crt` here (the CA key stays **offline**, not on the Pi) |
 | `iot-device.crt` / `iot-device.key` | AWS IoT Core device identity | Created by Terraform in phase 4 |
 
 Permissions: `chmod 600` on every file. The Go containers run as uid 65532 (distroless `nonroot`), so
