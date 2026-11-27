@@ -33,7 +33,7 @@ categories, net worth and fixing failed parses, happens in the cloud dashboard. 
    dedup key `recurring:<rule>:<date>` makes a repeated run harmless. Rules are for direct debits and
    transfers; card payments already arrive from the phone.
 
-**Source of truth:** DynamoDB in AWS. The Pi's Postgres is an outbox and raw-event archive: it buffers
+**Source of truth:** DynamoDB in AWS. The Pi's SQLite file is an outbox and raw-event archive: it buffers
 while AWS is unreachable and keeps the original notification text so a fixed parser can re-run. Data
 only flows Pi → AWS, never back, so there are no sync conflicts.
 
@@ -54,5 +54,8 @@ only flows Pi → AWS, never back, so there are no sync conflicts.
 |---|---|---|
 | `public` | caddy | published port 8443 only, bound to the Tailscale IP |
 | `front` | caddy, ingest-api | no |
-| `data` | ingest-api, parser, uploader, postgres | no |
 | `egress` | uploader | yes (IoT Core) |
+| none | parser | no network at all |
+
+`ingest-api`, `parser` and `uploader` reach the database as a file on the shared `edge-data` volume,
+not over a network ([ADR 0003](adr/0003-edge-sqlite.md)).

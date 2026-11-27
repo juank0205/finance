@@ -1,10 +1,13 @@
 # Raspberry Pi stack: automation only (phone events in, clean transactions out to AWS). No UI here;
 # everything a person does happens in the cloud dashboard. Run from this folder: docker compose up -d
 # Network layout (only caddy is reachable from outside, only uploader reaches the internet):
-#   public  : caddy                               -> published port, bound to the Tailscale IP
-#   front   : caddy, ingest-api                   -> internal, no internet
-#   data    : ingest-api, parser, uploader, postgres -> internal, no internet
-#   egress  : uploader                            -> AWS IoT Core
+#   public  : caddy               -> published port, bound to the Tailscale IP
+#   front   : caddy, ingest-api   -> internal, no internet
+#   egress  : uploader            -> AWS IoT Core
+#   parser has no network at all.
+# ingest-api, parser and uploader share one SQLite file on the edge-data volume (see backend/internal/edgedb).
+# Keep it a named volume: a bind mount from Windows or a network filesystem breaks SQLite's WAL locking.
+# On the Pi, Docker's data directory must sit on the encrypted partition.
 
 name: finance-edge
 
@@ -16,10 +19,7 @@ x-hardening: &hardening
   restart: unless-stopped
 
 x-db-env: &db-env
-  PGHOST: postgres
-  PGDATABASE: finance
-  PGUSER: finance
-  PG_PASSWORD_FILE: /run/secrets/pg_password
+  EDGE_DB_PATH: /data/edge.db
 
 services:
   caddy:
@@ -46,9 +46,9 @@ services:
     environment:
       <<: *db-env
       INGEST_HMAC_KEY_FILE: /run/secrets/ingest_hmac_key
-    secrets: [pg_password, ingest_hmac_key]
-    networks: [front, data]
-    depends_on: { postgres: { condition: service_healthy } }
+    secrets: [ingest_hmac_key]
+    volumes: [edge-data:/data]
+    networks: [front]
 
   parser:
     <<: *hardening
@@ -56,9 +56,8 @@ services:
     image: finance/parser:dev
     environment:
       <<: *db-env
-    secrets: [pg_password]
-    networks: [data]
-    depends_on: { postgres: { condition: service_healthy } }
+    volumes: [edge-data:/data]
+    network_mode: none
 
   uploader:
     <<: *hardening
@@ -69,43 +68,22 @@ services:
       IOT_ENDPOINT: ${IOT_ENDPOINT:-}
       IOT_CERT_FILE: /run/secrets/iot_cert
       IOT_KEY_FILE: /run/secrets/iot_key
-    secrets: [pg_password, iot_cert, iot_key]
-    networks: [data, egress]
-    depends_on: { postgres: { condition: service_healthy } }
-
-  postgres:
-    image: postgres:18-alpine
-    security_opt: ["no-new-privileges:true"]
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: finance
-      POSTGRES_USER: finance
-      POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
-    secrets: [pg_password]
-    volumes:
-      - pg-data:/var/lib/postgresql
-      - ../backend/migrations:/docker-entrypoint-initdb.d:ro
-    networks: [data]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U finance -d finance"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+    secrets: [iot_cert, iot_key]
+    volumes: [edge-data:/data]
+    networks: [egress]
 
 networks:
   public: {}
   front: { internal: true }
-  data: { internal: true }
   egress: {}
 
 volumes:
   caddy-data:
   caddy-config:
-  pg-data:
+  edge-data:
 
 # Files live in ./secrets (git-ignored). See ./secrets/README.md.
 secrets:
-  pg_password: { file: ./secrets/pg_password.txt }
   ingest_hmac_key: { file: ./secrets/ingest_hmac_key.txt }
   iot_cert: { file: ./secrets/iot-device.crt }
   iot_key: { file: ./secrets/iot-device.key }

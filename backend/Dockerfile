@@ -13,7 +13,8 @@ COPY go.mod go.sum* ./
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w" -o /out/app ./cmd/${CMD}
+    go build -trimpath -ldflags="-s -w" -o /out/app ./cmd/${CMD} \
+ && mkdir -m 0700 /out/data
 
 FROM public.ecr.aws/awsguru/aws-lambda-adapter:1.1.0 AS adapter
 
@@ -27,8 +28,10 @@ ENV AWS_LWA_READINESS_CHECK_PATH=/healthz
 WORKDIR /
 ENTRYPOINT ["/app"]
 
-# Edge (Raspberry Pi): static binary, no shell, non-root.
+# Edge (Raspberry Pi): static binary, no shell, non-root. /data is where the SQLite volume mounts; an
+# empty named volume takes this directory's owner and mode, so only nonroot can read the database.
 FROM gcr.io/distroless/static-debian12:nonroot AS edge
 COPY --from=build /out/app /app
+COPY --from=build --chown=65532:65532 /out/data /data
 USER nonroot:nonroot
 ENTRYPOINT ["/app"]

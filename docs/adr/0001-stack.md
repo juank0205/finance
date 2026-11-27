@@ -7,11 +7,11 @@
 
 | Area | Choice | Main reason |
 |---|---|---|
-| Edge hardware | Raspberry Pi 5 (not ESP32) | Needs containers, disk encryption, Postgres, future news/ML |
+| Edge hardware | Raspberry Pi 5 (not ESP32) | Needs containers, disk encryption, future news/ML |
 | Transaction source | Google Wallet notifications via a custom Android `NotificationListenerService` | Wallet has no read API; a custom app avoids giving third-party automation apps notification access |
 | Android | Kotlin + Jetpack Compose | First-class access to notification listener, WorkManager, Room, Keystore |
 | Backend | Go, stdlib `net/http` only | Small static binaries for the Pi and fast Lambda cold starts; zero framework deps = small supply-chain surface |
-| Edge DB | PostgreSQL 18 container | Real SQL for admin queries; industry skill |
+| Edge DB | SQLite file shared by the edge services (was PostgreSQL 18; changed in ADR 0003) | An outbox for a few events a day; no server to run |
 | Edge runtime | Docker Compose | Simple to start; k3s or Greengrass possible later |
 | UIs | React + Vite + TypeScript (cloud dashboard; the edge admin UI was dropped in ADR 0002) | One frontend stack; static builds |
 | AWS | Serverless only: Lambda, HTTP API GW, DynamoDB, S3, CloudFront, Cognito, IoT Core, SQS | Cheapest tier, about $2–5/month |

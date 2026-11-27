@@ -9,13 +9,14 @@ the cloud dashboard is where you view everything, add manual entries and manage 
 ```
 Android (Kotlin) ──mTLS──▶ Raspberry Pi (Docker Compose)  ──mTLS/MQTT──▶ AWS IoT Core ─▶ SQS ─▶ Lambda ─▶ DynamoDB + S3
                            caddy · ingest-api · parser                                                        │
-                           uploader · postgres (outbox)        Browser ─▶ CloudFront ─▶ S3 dashboard           │
+                           uploader · sqlite (outbox)          Browser ─▶ CloudFront ─▶ S3 dashboard           │
                                                                            └ /api ─OAC▶ Function URL ─▶ Lambda ◀─┘
 ```
 
 See [docs/architecture.md](docs/architecture.md), [docs/security.md](docs/security.md),
-[docs/adr/0001-stack.md](docs/adr/0001-stack.md) and
-[docs/adr/0002-cloud-owns-user-data.md](docs/adr/0002-cloud-owns-user-data.md).
+[docs/adr/0001-stack.md](docs/adr/0001-stack.md),
+[docs/adr/0002-cloud-owns-user-data.md](docs/adr/0002-cloud-owns-user-data.md) and
+[docs/adr/0003-edge-sqlite.md](docs/adr/0003-edge-sqlite.md).
 
 ## Layout
 
@@ -28,7 +29,7 @@ See [docs/architecture.md](docs/architecture.md), [docs/security.md](docs/securi
 | `backend/cmd/uploader` | Syncs transactions to AWS IoT Core | edge |
 | `backend/cmd/cloud-ingest` | SQS consumer → DynamoDB/S3 | Lambda |
 | `backend/cmd/cloud-api` | Dashboard API, including manual entries and categories | Lambda |
-| `backend/migrations` | Edge Postgres schema (raw events + outbox) | PostgreSQL 18 |
+| `backend/internal/edgedb` | Edge database: raw events + outbox, schema migrations | SQLite |
 | `edge/` | Pi runtime: Compose file, Caddy, secrets | Docker Compose, Caddy |
 | `frontend/cloud-dashboard` | Dashboard: charts, net worth, manual entries, categories | React + Vite + TS |
 | `infra/terraform` | AWS infrastructure | Terraform |
@@ -45,7 +46,7 @@ See [docs/architecture.md](docs/architecture.md), [docs/security.md](docs/securi
 
 - [ ] **0** AWS account hardening, Terraform bootstrap, `security-baseline` module, CI plan role ([guide](docs/phase-0.md))
 - [ ] **1** Pi: OS with LUKS, Ansible roles (base, tailscale, docker)
-- [ ] **2** Android listener app → `ingest-api` → `parser` → Postgres
+- [ ] **2** Android listener app → `ingest-api` → `parser` → SQLite
 - [ ] **3** ~~Edge admin UI~~ dropped: everything a person does moved to the cloud ([ADR 0002](docs/adr/0002-cloud-owns-user-data.md))
 - [ ] **4** `uploader` → IoT Core → SQS → `cloud-ingest` → DynamoDB/S3 (`data`, `iot` modules)
 - [ ] **5** Cloud dashboard + `cloud-api` (`api`, `web` modules): Cognito sign-in with MFA, real API on Lambda with CD ([guide](docs/deploy-api.md)), hosting on CloudFront with CD ([guide](docs/deploy-dashboard.md))
