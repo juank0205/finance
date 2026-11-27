@@ -40,7 +40,7 @@ show notification access as a "restricted setting": App info → ⋮ → *Allow 
 |---|---|
 | `WalletListenerService` (`NotificationListenerService`) | Keep only notifications from `com.google.android.apps.walletnfcrel` (verify on your phone); capture title, text, post time |
 | Room DB + `WorkManager` | Queue events locally; retry upload with backoff when the Pi is unreachable |
-| `IngestClient` (OkHttp) | POST to `https://<pi>.ts.net:8443/v1/events` with a **client certificate** (mTLS) and an HMAC-SHA256 signature header |
+| `IngestClient` (OkHttp) | POST to `https://<pi>.ts.net:8443/v1/events` with a **client certificate** (mTLS) and an HMAC-SHA256 signature; body, headers and responses are specified in `backend/internal/ingest/ingest.go` |
 | Android Keystore | Holds the client cert's private key and the HMAC key; non-exportable |
 | Compose UI | Permission onboarding, queue status, last successful sync, "send test event" |
 | Heartbeat | Periodic ping so the Pi can alert when the phone goes silent |

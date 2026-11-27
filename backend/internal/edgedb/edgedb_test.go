@@ -69,13 +69,14 @@ func TestOpenIsIdempotentAndSafeConcurrently(t *testing.T) {
 
 func TestSchemaRejectsBadRows(t *testing.T) {
 	db := open(t, filepath.Join(t.TempDir(), "edge.db"))
-	if _, err := db.Exec(`INSERT INTO raw_events (source, payload) VALUES ('google_wallet', '{"title":"LE DJANGO"}')`); err != nil {
+	if _, err := db.Exec(`INSERT INTO raw_events (event_id, source, payload) VALUES ('e1', 'google_wallet', '{"title":"LE DJANGO"}')`); err != nil {
 		t.Fatalf("valid raw event: %v", err)
 	}
 
 	bad := map[string]string{
-		"payload not JSON":  `INSERT INTO raw_events (source, payload) VALUES ('google_wallet', 'not json')`,
-		"unknown status":    `INSERT INTO raw_events (source, payload, status) VALUES ('google_wallet', '{}', 'done')`,
+		"payload not JSON":  `INSERT INTO raw_events (event_id, source, payload) VALUES ('e2', 'google_wallet', 'not json')`,
+		"unknown status":    `INSERT INTO raw_events (event_id, source, payload, status) VALUES ('e3', 'google_wallet', '{}', 'done')`,
+		"event id reused":   `INSERT INTO raw_events (event_id, source, payload) VALUES ('e1', 'google_wallet', '{}')`,
 		"amount not number": `INSERT INTO transactions (occurred_at, amount_minor, currency, merchant, source, dedup_key) VALUES ('2026-11-26T09:04:29.000Z', '30.25', 'EUR', 'X', 'google_wallet', 'k1')`,
 		"currency length":   `INSERT INTO transactions (occurred_at, amount_minor, currency, merchant, source, dedup_key) VALUES ('2026-11-26T09:04:29.000Z', -3025, 'EURO', 'X', 'google_wallet', 'k2')`,
 		"missing raw event": `INSERT INTO transactions (raw_event_id, occurred_at, amount_minor, currency, merchant, source, dedup_key) VALUES (999, '2026-11-26T09:04:29.000Z', -3025, 'EUR', 'X', 'google_wallet', 'k3')`,

@@ -25,13 +25,15 @@ const Package = "com.google.android.apps.walletnfcrel"
 // Event is one notification as the phone sends it: the fields Android posted, untouched. It is also
 // the raw_events payload on the Pi, as JSON; posted_at is RFC 3339.
 type Event struct {
-	Package   string    `json:"package_name"`
-	ChannelID string    `json:"channel_id"`
-	PostedAt  time.Time `json:"posted_at"`
-	Title     string    `json:"title"`
-	Text      string    `json:"text"`
-	BigText   string    `json:"big_text"`
-	SubText   string    `json:"sub_text"`
+	// Fingerprint is the phone's SHA-256 (hex) of the notification, the same one it deduplicates on.
+	Fingerprint string    `json:"fingerprint"`
+	Package     string    `json:"package_name"`
+	ChannelID   string    `json:"channel_id"`
+	PostedAt    time.Time `json:"posted_at"`
+	Title       string    `json:"title"`
+	Text        string    `json:"text"`
+	BigText     string    `json:"big_text"`
+	SubText     string    `json:"sub_text"`
 }
 
 // ErrNotWallet means the event came from another app; the raw event is ignored, not failed.

@@ -36,9 +36,13 @@ func walletPayload(t *testing.T, pkg, title, text string, at time.Time) string {
 	return string(b)
 }
 
+var rawSeq int
+
 func addRaw(t *testing.T, db *sql.DB, source, payload string) int64 {
 	t.Helper()
-	res, err := db.Exec(`INSERT INTO raw_events (source, payload) VALUES (?, ?)`, source, payload)
+	rawSeq++
+	res, err := db.Exec(`INSERT INTO raw_events (event_id, source, payload) VALUES (?, ?, ?)`,
+		fmt.Sprintf("event-%d", rawSeq), source, payload)
 	if err != nil {
 		t.Fatal(err)
 	}

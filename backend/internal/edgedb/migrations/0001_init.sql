@@ -5,6 +5,7 @@
 -- Exactly what the phone sent, kept so parsers can be fixed and re-run without data loss.
 CREATE TABLE raw_events (
     id          INTEGER PRIMARY KEY,
+    event_id    TEXT    NOT NULL UNIQUE,       -- the sender's id for the event; a retry is stored once
     received_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     source      TEXT    NOT NULL,
     payload     TEXT    NOT NULL CHECK (json_valid(payload)),
