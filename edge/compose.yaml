@@ -64,7 +64,8 @@ services:
     image: finance/uploader:dev
     environment:
       <<: *db-env
-      IOT_ENDPOINT: ${IOT_ENDPOINT:-}
+      IOT_ENDPOINT: ${IOT_ENDPOINT:-}  # empty: the uploader idles
+      IOT_TOPIC: ${IOT_TOPIC:-}
       IOT_CERT_FILE: /run/secrets/iot_cert
       IOT_KEY_FILE: /run/secrets/iot_key
     secrets: [iot_cert, iot_key]
