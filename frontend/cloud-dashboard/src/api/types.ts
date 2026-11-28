@@ -122,6 +122,8 @@ export interface Account {
   currency: string // fixed once the account exists
   opening_minor: number // balance at the start of opening_date, signed
   opening_date: string // YYYY-MM-DD
+  /** Last 4 digits of the cards drawing on it; a Wallet payment with one is booked here. */
+  cards?: string[]
 }
 
 export type HoldingKind = 'cash' | 'investment' | 'property' | 'liability'

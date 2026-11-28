@@ -192,8 +192,8 @@ export function TransactionsTable({ transactions, categories, accounts, filter, 
                     </td>
                   )}
                   <td className="row-actions">
-                    {/* Imported entries are re-created by the next sync, so they aren't editable. */}
-                    {(t.source === 'manual' || t.source === 'recurring') && (
+                    {/* Statement entries are not editable; a Wallet one keeps its dedup key when edited. */}
+                    {(t.source === 'manual' || t.source === 'recurring' || t.source === 'google_wallet') && (
                       <button
                         type="button"
                         className="ghost small"

@@ -12,13 +12,20 @@ interface Props {
   onClose: () => void
 }
 
-/** An account as edited: the opening balance as typed. */
-interface Draft extends Omit<Account, 'opening_minor'> {
+/** An account as edited: the opening balance and the cards as typed. */
+interface Draft extends Omit<Account, 'opening_minor' | 'cards'> {
   opening: string
+  cards: string
 }
 
 /** cloud-api keeps the net worth card readable. */
 const MAX_ACCOUNTS = 12
+const MAX_CARDS = 5
+
+/** "8621, 0392" or "8621 0392" -> ["8621", "0392"]. */
+function parseCards(text: string): string[] {
+  return text.split(/[\s,;]+/).filter(Boolean)
+}
 
 const KIND_LABEL: Record<AccountKind, string> = {
   cash: 'Cash',
@@ -30,8 +37,12 @@ function newId(): string {
 }
 
 function toDraft(a: Account): Draft {
-  const { opening_minor, ...rest } = a
-  return { ...rest, opening: opening_minor ? `${opening_minor < 0 ? '-' : ''}${amountInput(opening_minor, a.currency)}` : '' }
+  const { opening_minor, cards, ...rest } = a
+  return {
+    ...rest,
+    opening: opening_minor ? `${opening_minor < 0 ? '-' : ''}${amountInput(opening_minor, a.currency)}` : '',
+    cards: (cards ?? []).join(', '),
+  }
 }
 
 /** A signed amount: "1250.50", "-300", or blank for 0. Returns minor units, or null if it isn't one. */
@@ -48,6 +59,7 @@ function parseOpening(text: string, currency: string): number | null {
 /** Mirrors the server-side checks so most mistakes are caught before saving. */
 function problem(draft: Draft[]): string | null {
   const seen = new Set<string>()
+  const cardOwner = new Map<string, string>()
   for (const a of draft) {
     const name = a.name.trim()
     if (!name) return 'Every account needs a name.'
@@ -56,6 +68,14 @@ function problem(draft: Draft[]): string | null {
     if (!/^[A-Z]{3}$/.test(a.currency)) return `${name}: use a 3-letter currency code, like EUR.`
     if (parseOpening(a.opening, a.currency) === null) return `${name}: enter the opening balance like 1250.00 or -300.`
     if (!a.opening_date) return `${name}: pick the opening date.`
+    const cards = parseCards(a.cards)
+    if (cards.length > MAX_CARDS) return `${name}: at most ${MAX_CARDS} cards.`
+    for (const c of cards) {
+      if (!/^[0-9]{4}$/.test(c)) return `${name}: a card is its last 4 digits, like 8621.`
+      const other = cardOwner.get(c)
+      if (other) return `Card ${c} is on both ${other} and ${name}.`
+      cardOwner.set(c, name)
+    }
   }
   return null
 }
@@ -84,7 +104,7 @@ export function AccountSettings({ initial, currency, today, onSave, onClose }: P
   const add = () =>
     edit((list) => [
       ...list,
-      { id: newId(), name: '', kind: 'cash', currency, opening: '', opening_date: toDay(today) },
+      { id: newId(), name: '', kind: 'cash', currency, opening: '', opening_date: toDay(today), cards: '' },
     ])
 
   const save = async () => {
@@ -97,11 +117,15 @@ export function AccountSettings({ initial, currency, today, onSave, onClose }: P
     setError(null)
     try {
       await onSave(
-        draft.map(({ opening, ...a }) => ({
-          ...a,
-          name: a.name.trim(),
-          opening_minor: parseOpening(opening, a.currency) ?? 0,
-        })),
+        draft.map(({ opening, cards, ...a }) => {
+          const list = parseCards(cards)
+          return {
+            ...a,
+            name: a.name.trim(),
+            opening_minor: parseOpening(opening, a.currency) ?? 0,
+            ...(list.length ? { cards: list } : {}),
+          }
+        }),
       )
       onClose()
     } catch (err) {
@@ -185,6 +209,17 @@ export function AccountSettings({ initial, currency, today, onSave, onClose }: P
                     value={a.opening_date}
                     onChange={(e) => update(a.id, { opening_date: e.target.value })}
                     required
+                  />
+                </label>
+                <label>
+                  <span>Cards (last 4)</span>
+                  <input
+                    value={a.cards}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder="8621, 0392"
+                    title="Wallet payments with these cards are booked on this account"
+                    onChange={(e) => update(a.id, { cards: e.target.value })}
                   />
                 </label>
               </div>
