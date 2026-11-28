@@ -23,7 +23,9 @@ scripts/ca.sh client ~/finance-ca dev-sender ~/finance-ca/clients
 #    for it from its own CA and listens on that address only.
 printf 'EDGE_HOSTNAME=192.168.0.25\nEDGE_BIND_IP=192.168.0.25\n' > .env
 
-# 5. Start.
+# 5. Start. Until AWS IoT is set up (no iot-device.crt/.key in secrets/), the dev override runs the
+#    uploader without them; it idles. With them and IOT_ENDPOINT/IOT_TOPIC in .env, use compose.yaml
+#    alone: docker compose up -d --build
 docker compose -f compose.yaml -f compose.dev.yaml up -d --build
 
 # 6. Caddy's root certificate: the test client trusts it, and the phone pins it through setup.json.
@@ -46,10 +48,17 @@ MSYS_NO_PATHCONV=1 docker run --rm -v finance-edge_edge-data:/data alpine sh -c 
   "apk add -q sqlite && sqlite3 /data/edge.db 'select id, status, error from raw_events; select * from transactions;'"
 ```
 
-`docker compose -f compose.yaml -f compose.dev.yaml down -v` stops everything and deletes the data.
+`docker compose down -v` stops everything and deletes the data, including anything not yet uploaded.
 
 Then set up the phone ([android/README.md](../android/README.md)). If the phone cannot connect, Windows
 Firewall may be blocking inbound 8443: allow it for Private networks only.
+
+## Uploading to AWS
+
+The uploader publishes to IoT Core with the device certificate (`secrets/iot-device.key` made on the
+device, its CSR registered by Terraform, `iot-device.crt` from `terraform output -raw
+iot_device_certificate_pem`). `IOT_ENDPOINT` and `IOT_TOPIC` in `.env` come from `terraform output
+iot`. Each payment is marked synced once IoT Core accepts it; `cloud-ingest` books it in the ledger.
 
 ## On the Pi
 

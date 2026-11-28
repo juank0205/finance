@@ -11,6 +11,7 @@ output "topic" {
 output "device_certificate_pem" {
   description = "The device certificate, for edge/secrets/iot-device.crt; null until device_csr is set"
   value       = one(aws_iot_certificate.pi[*].certificate_pem)
+  sensitive   = true # the provider marks it so; it is a public certificate, read it with -raw
 }
 
 output "repository_url" {
@@ -20,4 +21,9 @@ output "repository_url" {
 
 output "dead_letter_queue" {
   value = aws_sqs_queue.dlq.url
+}
+
+output "deploy_role_arn" {
+  description = "GitHub variable AWS_INGEST_DEPLOY_ROLE_ARN"
+  value       = aws_iam_role.deploy.arn
 }
