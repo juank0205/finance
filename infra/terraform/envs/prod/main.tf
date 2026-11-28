@@ -148,8 +148,10 @@ output "iot" {
   }
 }
 
+# terraform output -raw iot_device_certificate_pem > ../../../../edge/secrets/iot-device.crt
 output "iot_device_certificate_pem" {
-  value = module.iot.device_certificate_pem
+  value     = module.iot.device_certificate_pem
+  sensitive = true
 }
 
 output "user_pool_id" {
