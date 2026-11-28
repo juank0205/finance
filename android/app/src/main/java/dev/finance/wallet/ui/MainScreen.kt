@@ -28,6 +28,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.finance.wallet.capture.RawEvent
 import dev.finance.wallet.capture.WALLET_PACKAGE
+import dev.finance.wallet.upload.UploadStatus
 import dev.finance.wallet.ui.theme.FinanceWalletTheme
 import java.time.Instant
 import java.time.ZoneId
@@ -36,6 +37,15 @@ import java.time.format.FormatStyle
 
 private val timeFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault())
 
+/** Upload state for the main screen. [target] is the ingest URL once setup.json was imported. */
+data class UploadUi(
+    val keyReady: Boolean,
+    val target: String?,
+    val pending: Int,
+    val status: UploadStatus.State,
+    val message: String?,
+)
+
 @Composable
 fun MainScreen(
     accessGranted: Boolean,
@@ -43,6 +53,10 @@ fun MainScreen(
     batteryExempt: Boolean,
     events: List<RawEvent>,
     appsSeen: Map<String, Int>,
+    upload: UploadUi,
+    onSaveCsr: () -> Unit,
+    onImportSetup: () -> Unit,
+    onUploadNow: () -> Unit,
     onGrantAccess: () -> Unit,
     onBatteryExempt: () -> Unit,
     onClear: () -> Unit,
@@ -71,6 +85,8 @@ fun MainScreen(
                 }
             }
         }
+
+        item { UploadCard(upload, onSaveCsr, onImportSetup, onUploadNow) }
 
         item {
             Card(Modifier.fillMaxWidth()) {
@@ -106,7 +122,7 @@ fun MainScreen(
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("Delete captured notifications?") },
-            text = { Text("They are only on this phone, so they cannot be recovered.") },
+            text = { Text("Notifications not uploaded yet are lost; uploaded ones stay on the Pi.") },
             confirmButton = {
                 TextButton(onClick = { confirmClear = false; onClear() }) { Text("Delete") }
             },
@@ -131,6 +147,29 @@ private fun Check(label: String, ok: Boolean, action: String?, onAction: (() -> 
 }
 
 @Composable
+private fun UploadCard(upload: UploadUi, onSaveCsr: () -> Unit, onImportSetup: () -> Unit, onUploadNow: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Upload to the Pi", style = MaterialTheme.typography.titleMedium)
+            Check("Client key in the Keystore", upload.keyReady, "Create", onSaveCsr)
+            Check("Setup imported", upload.target != null, "Import", onImportSetup)
+            upload.target?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            Text("Queued: ${upload.pending}")
+            upload.status.lastSuccessAt?.let { Text("Last upload: ${timeFormat.format(Instant.ofEpochMilli(it))}") }
+            upload.status.lastError?.let {
+                Text("Last error: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            upload.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (upload.keyReady) OutlinedButton(onClick = onSaveCsr) { Text("Save CSR") }
+                if (upload.keyReady) OutlinedButton(onClick = onImportSetup) { Text("Import setup") }
+                if (upload.target != null) Button(onClick = onUploadNow) { Text("Upload now") }
+            }
+        }
+    }
+}
+
+@Composable
 private fun EventCard(event: RawEvent) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -139,6 +178,13 @@ private fun EventCard(event: RawEvent) {
             if (event.text.isNotEmpty()) Text(event.text)
             if (event.bigText.isNotEmpty() && event.bigText != event.text) Text(event.bigText)
             if (event.subText.isNotEmpty()) Text(event.subText, style = MaterialTheme.typography.bodySmall)
+            val colors = MaterialTheme.colorScheme
+            when {
+                event.uploadedAt != null -> Text("✓ uploaded", style = MaterialTheme.typography.bodySmall, color = colors.primary)
+                event.uploadError != null ->
+                    Text("✗ refused: ${event.uploadError}", style = MaterialTheme.typography.bodySmall, color = colors.error)
+                else -> Text("queued", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
             Text(
                 "${event.packageName} · channel ${event.channelId.ifEmpty { "-" }}",
                 style = MaterialTheme.typography.bodySmall,
@@ -163,6 +209,10 @@ private fun MainScreenPreview() {
                 ),
             ),
             appsSeen = mapOf(WALLET_PACKAGE to 1, "com.whatsapp" to 7),
+            upload = UploadUi(true, "https://localhost:8443/v1/events", 1, UploadStatus.State(), null),
+            onSaveCsr = {},
+            onImportSetup = {},
+            onUploadNow = {},
             onGrantAccess = {},
             onBatteryExempt = {},
             onClear = {},

@@ -1,12 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-  xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-  <!-- Capture only: nothing leaves the phone yet. Removing INTERNET here also strips it if a library
-       ever adds it, so the build fails to reach the network rather than leaking silently. -->
-  <uses-permission
-    android:name="android.permission.INTERNET"
-    tools:node="remove" />
+  <!-- Network use is limited to IngestClient: events go only to the ingest URL from setup.json,
+       over mTLS. No analytics or crash SDKs. -->
+  <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
   <!-- No backups and no device-to-device transfer: captured notifications stay on this phone.

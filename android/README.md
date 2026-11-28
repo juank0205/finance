@@ -2,11 +2,19 @@
 
 Kotlin + Jetpack Compose, package `dev.finance.wallet`, min SDK 29. Open this folder in Android Studio.
 
-## Status: step a, capture only
+## Status: step b, capture and upload
 
 `WalletListenerService` stores Google Wallet notifications, as posted, in a local Room database
-(`raw_events`), and the main screen lists them. Nothing leaves the phone yet: the app has no `INTERNET`
-permission (the manifest strips it even if a library adds one), and backups and device transfer are off.
+(`raw_events`), and `UploadWorker` (WorkManager) sends each one to the Pi's `ingest-api`. An event stays
+queued until the Pi accepts it: no network or a stopped Pi means a retry with backoff, a refused event
+(4xx other than 401) is kept but not resent. Backups and device transfer are off.
+
+- **Upload card:** client key, setup, queue length, last upload and last error. *Upload now* skips a
+  waiting retry. Each captured notification shows *uploaded*, *refused* or *queued*.
+- **Secrets:** the TLS client key is generated in the Android Keystore and never leaves it; the HMAC key
+  is imported into the Keystore from setup.json. The ingest URL and certificates sit in no-backup storage.
+- **HTTP:** the platform's `HttpsURLConnection` (no HTTP library). Wire format, signature and outcomes:
+  `upload/Wire.kt`, matching `backend/internal/ingest`.
 
 - **Setup screen:** grant notification access. Turning off battery optimization is optional: Android
   keeps a notification listener running on its own, so do it only if payments go missing. On Samsung,
@@ -34,16 +42,34 @@ show notification access as a "restricted setting": App info → ⋮ → *Allow 
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
 ```
 
-## Planned components (phase 2, step b onward)
+### Connecting to the Pi (or the PC stand-in)
+
+Run the edge stack first ([edge/README.md](../edge/README.md)). Then, with the phone on USB (from `edge/`):
+
+```bash
+DIR=/storage/emulated/0/Android/data/dev.finance.wallet/files
+# 1. In the app: Upload to the Pi → Create. The Keystore key is made and phone.csr written.
+adb pull $DIR/phone.csr ~/finance-ca/phone/phone.csr
+# 2. Sign it with the private CA (openssl checks the request's signature).
+scripts/ca.sh csr ~/finance-ca ~/finance-ca/phone/phone.csr ~/finance-ca/phone/phone.crt
+# 3. Build setup.json, push it, then delete the PC copy (it holds the HMAC key).
+scripts/phone-setup.sh https://localhost:8443/v1/events ~/finance-ca/phone/phone.crt ~/finance-ca/caddy-root.crt > setup.json
+adb push setup.json $DIR/setup.json && rm setup.json
+# 4. In the app: Import. The app deletes setup.json after reading it.
+# On the PC stand-in, the phone reaches the PC's port 8443 as its own localhost:
+adb reverse tcp:8443 tcp:8443
+```
+
+In Git Bash, prefix the `adb` lines with `MSYS_NO_PATHCONV=1` so `/storage/...` is not rewritten. For the
+Pi, use its Tailscale URL and leave out the server CA (its certificate is public); `adb reverse` lasts
+only while USB is connected.
+
+## Still to come
 
 | Component | Job |
 |---|---|
-| `WalletListenerService` (`NotificationListenerService`) | Keep only notifications from `com.google.android.apps.walletnfcrel` (verify on your phone); capture title, text, post time |
-| Room DB + `WorkManager` | Queue events locally; retry upload with backoff when the Pi is unreachable |
-| `IngestClient` (OkHttp) | POST to `https://<pi>.ts.net:8443/v1/events` with a **client certificate** (mTLS) and an HMAC-SHA256 signature; body, headers and responses are specified in `backend/internal/ingest/ingest.go` |
-| Android Keystore | Holds the client cert's private key and the HMAC key; non-exportable |
-| Compose UI | Permission onboarding, queue status, last successful sync, "send test event" |
 | Heartbeat | Periodic ping so the Pi can alert when the phone goes silent |
+| Certificate renewal | The client certificate lasts 2 years; the app should warn before it expires |
 
 ## Rules
 
