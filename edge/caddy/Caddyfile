@@ -2,8 +2,17 @@
 	admin off
 	# Only port 8443 is published, so no HTTP-to-HTTPS redirect listener on :80.
 	auto_https disable_redirects
-	# On the PC Caddy uses its own CA for localhost; a read-only container cannot add it to a trust store.
+	# The server certificate comes from Caddy's own CA (below); a read-only container cannot add that CA
+	# to a trust store, and nothing here needs it to: the phone pins it through setup.json.
 	skip_install_trust
+	# Clients connecting by IP send no SNI, and inside Docker the address the connection arrives on is
+	# the container's, not the LAN IP: without this, Caddy finds no certificate for the handshake.
+	default_sni {$EDGE_HOSTNAME}
+	# With client auth Caddy requires SNI to match Host, so a client trusted for one site cannot reach
+	# another. There is only one site here, and IP clients send no SNI, so the check only gets in the way.
+	servers {
+		strict_sni_host insecure_off
+	}
 }
 
 (security_headers) {
@@ -18,11 +27,13 @@
 }
 
 # The Pi serves no UI; the dashboard lives in AWS. This is its only listener.
-# Phone ingest. Only clients with a certificate signed by our own CA get through.
+# Phone ingest over the home Wi-Fi, addressed by the Pi's LAN IP. `tls internal`: Caddy's own CA issues
+# the server certificate (no public CA can certify a LAN address). Only clients with a certificate
+# signed by our private CA get through.
 {$EDGE_HOSTNAME}:8443 {
 	import security_headers
 
-	tls {
+	tls internal {
 		client_auth {
 			mode require_and_verify
 			trust_pool file /etc/caddy/client-ca.crt

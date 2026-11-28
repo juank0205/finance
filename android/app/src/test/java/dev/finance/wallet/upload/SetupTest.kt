@@ -2,9 +2,7 @@ package dev.finance.wallet.upload
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.security.KeyFactory
 import java.security.spec.X509EncodedKeySpec
@@ -18,19 +16,18 @@ class SetupTest {
     private val hmac = Base64.getEncoder().encodeToString(ByteArray(32) { it.toByte() })
 
     private fun bundle(
-        url: String = "https://localhost:8443/v1/events",
+        url: String = "https://192.168.1.50:8443/v1/events",
         hmacKey: String = hmac,
         cert: String = CERT_A,
-        ca: String = "",
+        ca: String = CERT_B,
     ) = JSONObject().put("url", url).put("hmac_key", hmacKey).put("client_cert", cert).put("server_ca", ca).toString()
 
     @Test
     fun acceptsAMatchingCertificate() {
-        val b = parseSetup(bundle(ca = CERT_B), key)
-        assertEquals("https://localhost:8443/v1/events", b.setup.url.toString())
+        val b = parseSetup(bundle(), key)
+        assertEquals("https://192.168.1.50:8443/v1/events", b.setup.url.toString())
         assertEquals(32, b.hmacKey.size)
-        assertTrue(b.setup.serverCa != null)
-        assertNull(parseSetup(bundle(), key).setup.serverCa) // empty: trust the system CAs
+        assertEquals("CN=finance-phone", b.setup.serverCa.subjectX500Principal.name)
     }
 
     @Test
@@ -40,6 +37,7 @@ class SetupTest {
             "other path" to bundle(url = "https://localhost:8443/v1/other"),
             "short key" to bundle(hmacKey = Base64.getEncoder().encodeToString(ByteArray(16))),
             "certificate for another key" to bundle(cert = CERT_B),
+            "no server CA" to bundle(ca = ""),
         )
         for ((name, json) in bad) {
             assertThrows(name, Exception::class.java) { parseSetup(json, key) }

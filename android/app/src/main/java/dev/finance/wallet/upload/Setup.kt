@@ -14,12 +14,15 @@ import java.util.Base64
  * Where uploads go and how the connection is trusted. Built on the PC by `edge/scripts/phone-setup.sh`
  * as setup.json, pushed into the app's folder with adb, imported once and then deleted:
  *
- *     {"url": "https://localhost:8443/v1/events", "hmac_key": "<base64>",
- *      "client_cert": "<PEM signed by the private CA>", "server_ca": "<PEM, or empty for public CAs>"}
+ *     {"url": "https://192.168.1.50:8443/v1/events", "hmac_key": "<base64>",
+ *      "client_cert": "<PEM signed by the private CA>", "server_ca": "<PEM: Caddy's root on the Pi>"}
+ *
+ * The Pi is reached on the home LAN by IP, with a certificate from Caddy's own CA, which is the only
+ * server certificate the app trusts.
  *
  * The HMAC key goes into the Keystore; the rest, which is not secret, into the app's private storage.
  */
-data class Setup(val url: URL, val clientCert: X509Certificate, val serverCa: X509Certificate?)
+data class Setup(val url: URL, val clientCert: X509Certificate, val serverCa: X509Certificate)
 
 class SetupBundle(val setup: Setup, val hmacKey: ByteArray)
 
@@ -40,8 +43,9 @@ fun parseSetup(json: String, clientKey: PublicKey?): SetupBundle {
     }
     cert.checkValidity()
 
-    val ca = o.optString("server_ca").takeIf { it.isNotBlank() }?.let(::certificate)
-    return SetupBundle(Setup(url, cert, ca), hmac)
+    val caPem = o.optString("server_ca")
+    require(caPem.isNotBlank()) { "server_ca is required: Caddy's root certificate from the Pi" }
+    return SetupBundle(Setup(url, cert, certificate(caPem)), hmac)
 }
 
 private fun certificate(pem: String): X509Certificate =
@@ -61,7 +65,7 @@ object SetupStore {
         return Setup(
             URL(o.getString("url")),
             certificate(o.getString("client_cert")),
-            o.optString("server_ca").takeIf { it.isNotBlank() }?.let(::certificate),
+            certificate(o.getString("server_ca")),
         )
     }
 
@@ -76,7 +80,7 @@ object SetupStore {
             val o = JSONObject()
                 .put("url", s.url.toString())
                 .put("client_cert", pem("CERTIFICATE", s.clientCert.encoded))
-                .put("server_ca", s.serverCa?.let { pem("CERTIFICATE", it.encoded) }.orEmpty())
+                .put("server_ca", pem("CERTIFICATE", s.serverCa.encoded))
             file(context).writeText(o.toString())
             return s
         } finally {

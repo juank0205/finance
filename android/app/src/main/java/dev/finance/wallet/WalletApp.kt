@@ -19,6 +19,6 @@ class WalletApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Uploads.schedulePeriodic(this)
-        Uploads.kick(this) // whatever was queued when the app last stopped
+        Uploads.watchWifi(this) // also kicks right away when Wi-Fi is already up
     }
 }

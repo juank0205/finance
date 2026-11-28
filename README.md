@@ -15,8 +15,9 @@ Android (Kotlin) ──mTLS──▶ Raspberry Pi (Docker Compose)  ──mTLS/M
 
 See [docs/architecture.md](docs/architecture.md), [docs/security.md](docs/security.md),
 [docs/adr/0001-stack.md](docs/adr/0001-stack.md),
-[docs/adr/0002-cloud-owns-user-data.md](docs/adr/0002-cloud-owns-user-data.md) and
-[docs/adr/0003-edge-sqlite.md](docs/adr/0003-edge-sqlite.md).
+[docs/adr/0002-cloud-owns-user-data.md](docs/adr/0002-cloud-owns-user-data.md),
+[docs/adr/0003-edge-sqlite.md](docs/adr/0003-edge-sqlite.md) and
+[docs/adr/0004-home-wifi-uploads.md](docs/adr/0004-home-wifi-uploads.md).
 
 ## Layout
 
@@ -45,7 +46,7 @@ See [docs/architecture.md](docs/architecture.md), [docs/security.md](docs/securi
 ## Roadmap
 
 - [ ] **0** AWS account hardening, Terraform bootstrap, `security-baseline` module, CI plan role ([guide](docs/phase-0.md))
-- [ ] **1** Pi: OS with LUKS, Ansible roles (base, tailscale, docker)
+- [ ] **1** Pi: OS with LUKS, fixed LAN IP, Ansible roles (base, docker, app)
 - [ ] **2** Android listener app → `ingest-api` → `parser` → SQLite
 - [ ] **3** ~~Edge admin UI~~ dropped: everything a person does moved to the cloud ([ADR 0002](docs/adr/0002-cloud-owns-user-data.md))
 - [ ] **4** `uploader` → IoT Core → SQS → `cloud-ingest` → DynamoDB/S3 (`data`, `iot` modules)

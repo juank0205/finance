@@ -7,8 +7,9 @@ categories, net worth and fixing failed parses, happens in the cloud dashboard. 
 ## Data flow
 
 1. **Phone.** A Google Wallet payment posts a notification. The Android app's `NotificationListenerService`
-   captures it, queues it in Room, signs it (HMAC) and POSTs it to the Pi over Tailscale with a
-   client certificate.
+   captures it, queues it in Room, signs it (HMAC) and POSTs it to the Pi over the home Wi-Fi with a
+   client certificate. Away from home it stays queued and goes up within seconds of joining the Wi-Fi
+   ([ADR 0004](adr/0004-home-wifi-uploads.md)).
 2. **Pi, ingest.** Caddy verifies the client cert (port 8443) and forwards to `ingest-api`, which
    checks the HMAC and stores the payload untouched in `raw_events`.
 3. **Pi, parse.** `parser` (no network access) turns pending raw events into `transactions`: kind,
@@ -52,7 +53,7 @@ only flows Pi → AWS, never back, so there are no sync conflicts.
 
 | Network | Members | Internet |
 |---|---|---|
-| `public` | caddy | published port 8443 only, bound to the Tailscale IP |
+| `public` | caddy | published port 8443 only, bound to the Pi's LAN IP |
 | `front` | caddy, ingest-api | no |
 | `egress` | uploader | yes (IoT Core) |
 | none | parser | no network at all |

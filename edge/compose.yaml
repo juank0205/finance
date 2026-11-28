@@ -1,7 +1,7 @@
 # Raspberry Pi stack: automation only (phone events in, clean transactions out to AWS). No UI here;
 # everything a person does happens in the cloud dashboard. Run from this folder: docker compose up -d
 # Network layout (only caddy is reachable from outside, only uploader reaches the internet):
-#   public  : caddy               -> published port, bound to the Tailscale IP
+#   public  : caddy               -> published port 8443, bound to the Pi's LAN IP (home Wi-Fi)
 #   front   : caddy, ingest-api   -> internal, no internet
 #   egress  : uploader            -> AWS IoT Core
 #   parser has no network at all.
@@ -33,7 +33,6 @@ services:
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./secrets/client-ca.crt:/etc/caddy/client-ca.crt:ro
-      - /var/run/tailscale/tailscaled.sock:/var/run/tailscale/tailscaled.sock  # HTTPS certs for *.ts.net
       - caddy-data:/data
       - caddy-config:/config
     networks: [public, front]

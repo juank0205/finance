@@ -8,6 +8,5 @@
   become: true
   roles:
     - base       # updates, unattended-upgrades, SSH hardening, firewall
-    - tailscale  # private network for phone + browser access
     - docker     # Docker Engine + Compose plugin from Docker's apt repo
     - app        # copy edge/ stack, create secrets folder, docker compose up

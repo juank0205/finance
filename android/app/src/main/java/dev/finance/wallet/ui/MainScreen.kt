@@ -209,7 +209,7 @@ private fun MainScreenPreview() {
                 ),
             ),
             appsSeen = mapOf(WALLET_PACKAGE to 1, "com.whatsapp" to 7),
-            upload = UploadUi(true, "https://localhost:8443/v1/events", 1, UploadStatus.State(), null),
+            upload = UploadUi(true, "https://192.168.1.50:8443/v1/events", 1, UploadStatus.State(), null),
             onSaveCsr = {},
             onImportSetup = {},
             onUploadNow = {},

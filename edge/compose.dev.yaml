@@ -1,15 +1,8 @@
 # PC stand-in for the Pi, until the Pi exists. From this folder:
 #   docker compose -f compose.yaml -f compose.dev.yaml up -d --build
-# with EDGE_HOSTNAME=localhost and EDGE_BIND_IP=127.0.0.1 in .env. Caddy serves https://localhost:8443
-# with its own local CA instead of a Tailscale certificate, and the uploader runs without IoT
-# credentials (it has nothing to upload to yet). See README.md.
+# with EDGE_HOSTNAME and EDGE_BIND_IP both set to the PC's LAN IP in .env, so the phone reaches it over
+# the home Wi-Fi like it will reach the Pi. The uploader runs without IoT credentials (it has nothing to
+# upload to yet). See README.md.
 services:
-  caddy:
-    volumes: !override
-      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./secrets/client-ca.crt:/etc/caddy/client-ca.crt:ro
-      - caddy-data:/data
-      - caddy-config:/config
-
   uploader:
     secrets: !reset []

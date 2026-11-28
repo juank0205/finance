@@ -5,12 +5,16 @@ Kotlin + Jetpack Compose, package `dev.finance.wallet`, min SDK 29. Open this fo
 ## Status: step b, capture and upload
 
 `WalletListenerService` stores Google Wallet notifications, as posted, in a local Room database
-(`raw_events`), and `UploadWorker` (WorkManager) sends each one to the Pi's `ingest-api`. An event stays
-queued until the Pi accepts it: no network or a stopped Pi means a retry with backoff, a refused event
-(4xx other than 401) is kept but not resent. Backups and device transfer are off.
+(`raw_events`), and `UploadWorker` (WorkManager) sends each one to the Pi's `ingest-api` over the home
+Wi-Fi ([ADR 0004](../docs/adr/0004-home-wifi-uploads.md)). An event stays queued until the Pi accepts
+it. Uploads run on a new capture, whenever the phone joins a Wi-Fi network, every 15 minutes on Wi-Fi,
+and on *Upload now*; away from home the attempt finds no Pi and waits for the next one, without backoff.
+A refused event (4xx other than 401) is kept but not resent. Backups and device transfer are off.
 
-- **Upload card:** client key, setup, queue length, last upload and last error. *Upload now* skips a
-  waiting retry. Each captured notification shows *uploaded*, *refused* or *queued*.
+- **Upload card:** client key, setup, queue length, last upload and last error. Each captured
+  notification shows *uploaded*, *refused* or *queued*.
+- **Trust:** the only server certificate accepted is one from Caddy's own CA (`server_ca` in
+  setup.json), so on any other network the handshake fails before anything is sent.
 - **Secrets:** the TLS client key is generated in the Android Keystore and never leaves it; the HMAC key
   is imported into the Keystore from setup.json. The ingest URL and certificates sit in no-backup storage.
 - **HTTP:** the platform's `HttpsURLConnection` (no HTTP library). Wire format, signature and outcomes:
@@ -44,7 +48,8 @@ show notification access as a "restricted setting": App info → ⋮ → *Allow 
 
 ### Connecting to the Pi (or the PC stand-in)
 
-Run the edge stack first ([edge/README.md](../edge/README.md)). Then, with the phone on USB (from `edge/`):
+Run the edge stack first ([edge/README.md](../edge/README.md)). Then, with the phone on USB for adb and on
+the home Wi-Fi (from `edge/`, with the Pi's or the PC's LAN IP):
 
 ```bash
 DIR=/storage/emulated/0/Android/data/dev.finance.wallet/files
@@ -53,16 +58,14 @@ adb pull $DIR/phone.csr ~/finance-ca/phone/phone.csr
 # 2. Sign it with the private CA (openssl checks the request's signature).
 scripts/ca.sh csr ~/finance-ca ~/finance-ca/phone/phone.csr ~/finance-ca/phone/phone.crt
 # 3. Build setup.json, push it, then delete the PC copy (it holds the HMAC key).
-scripts/phone-setup.sh https://localhost:8443/v1/events ~/finance-ca/phone/phone.crt ~/finance-ca/caddy-root.crt > setup.json
+scripts/phone-setup.sh https://192.168.0.25:8443/v1/events ~/finance-ca/phone/phone.crt ~/finance-ca/caddy-root.crt > setup.json
 adb push setup.json $DIR/setup.json && rm setup.json
 # 4. In the app: Import. The app deletes setup.json after reading it.
-# On the PC stand-in, the phone reaches the PC's port 8443 as its own localhost:
-adb reverse tcp:8443 tcp:8443
 ```
 
-In Git Bash, prefix the `adb` lines with `MSYS_NO_PATHCONV=1` so `/storage/...` is not rewritten. For the
-Pi, use its Tailscale URL and leave out the server CA (its certificate is public); `adb reverse` lasts
-only while USB is connected.
+In Git Bash, prefix the `adb` lines with `MSYS_NO_PATHCONV=1` so `/storage/...` is not rewritten. Moving
+from the PC to the Pi needs only a new setup.json (the Pi's IP and its Caddy root); the phone's key and
+certificate stay.
 
 ## Still to come
 

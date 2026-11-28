@@ -2,7 +2,8 @@
 // Caddy's mTLS with a client certificate, signed with the HMAC key. A development tool; it is never
 // deployed.
 //
-//	go run ./cmd/edge-send -ca caddy-root.crt -cert dev-sender.crt -key dev-sender.key \
+//	go run ./cmd/edge-send -url https://192.168.0.25:8443/v1/events -ca caddy-root.crt \
+//	  -cert dev-sender.crt -key dev-sender.key \
 //	  -hmac-key ../edge/secrets/ingest_hmac_key.txt -title "LE DJANGO" -text "€30.25 with Revolut Mastercard ••8621"
 package main
 
@@ -35,7 +36,7 @@ func main() {
 }
 
 func run() error {
-	target := flag.String("url", "https://localhost:8443/v1/events", "ingest endpoint")
+	target := flag.String("url", "", "ingest endpoint, https://<LAN IP>:8443/v1/events")
 	caFile := flag.String("ca", "", "CA that signed the server certificate (Caddy's local root on the PC)")
 	certFile := flag.String("cert", "", "client certificate")
 	keyFile := flag.String("key", "", "client private key")
@@ -44,6 +45,9 @@ func run() error {
 	title := flag.String("title", "LE DJANGO", "notification title")
 	text := flag.String("text", "€30.25 with Revolut Mastercard ••8621", "notification text")
 	flag.Parse()
+	if *target == "" {
+		return fmt.Errorf("-url is required")
+	}
 
 	tlsConf := &tls.Config{MinVersion: tls.VersionTLS12}
 	if *certFile != "" {

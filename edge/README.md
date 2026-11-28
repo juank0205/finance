@@ -19,17 +19,18 @@ openssl rand -base64 32 > secrets/ingest_hmac_key.txt
 # 3. A client certificate for the dev sender (the phone gets its own later, from a CSR: ca.sh csr).
 scripts/ca.sh client ~/finance-ca dev-sender ~/finance-ca/clients
 
-# 4. Settings: Caddy serves localhost with its own CA, bound to 127.0.0.1 only.
-printf 'EDGE_HOSTNAME=localhost\nEDGE_BIND_IP=127.0.0.1\n' > .env
+# 4. Settings: the PC's LAN IP (ipconfig), the address the phone will use. Caddy issues a certificate
+#    for it from its own CA and listens on that address only.
+printf 'EDGE_HOSTNAME=192.168.0.25\nEDGE_BIND_IP=192.168.0.25\n' > .env
 
 # 5. Start.
 docker compose -f compose.yaml -f compose.dev.yaml up -d --build
 
-# 6. Trust Caddy's local CA for the test client.
+# 6. Caddy's root certificate: the test client trusts it, and the phone pins it through setup.json.
 docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ~/finance-ca/caddy-root.crt
 
 # 7. Send a test payment, then watch the parser pick it up (within 5 s).
-(cd ../backend && go run ./cmd/edge-send -ca ~/finance-ca/caddy-root.crt \
+(cd ../backend && go run ./cmd/edge-send -url https://192.168.0.25:8443/v1/events -ca ~/finance-ca/caddy-root.crt \
   -cert ~/finance-ca/clients/dev-sender.crt -key ~/finance-ca/clients/dev-sender.key \
   -hmac-key ../edge/secrets/ingest_hmac_key.txt)
 docker compose logs parser
@@ -47,8 +48,12 @@ MSYS_NO_PATHCONV=1 docker run --rm -v finance-edge_edge-data:/data alpine sh -c 
 
 `docker compose -f compose.yaml -f compose.dev.yaml down -v` stops everything and deletes the data.
 
+Then set up the phone ([android/README.md](../android/README.md)). If the phone cannot connect, Windows
+Firewall may be blocking inbound 8443: allow it for Private networks only.
+
 ## On the Pi
 
-`compose.yaml` alone, with `EDGE_HOSTNAME`/`EDGE_BIND_IP` set to the Pi's Tailscale name and IP
-(`.env.example`), and Caddy taking its certificate from tailscaled. Provisioning is the Ansible `app`
-role (phase 1).
+`compose.yaml` alone, with `EDGE_HOSTNAME`/`EDGE_BIND_IP` set to the Pi's LAN IP (`.env.example`). Give
+the Pi a DHCP reservation so the IP never changes: setup.json and Caddy's certificate both name it.
+The phone uploads only on the home Wi-Fi ([ADR 0004](../docs/adr/0004-home-wifi-uploads.md)).
+Provisioning is the Ansible `app` role (phase 1).

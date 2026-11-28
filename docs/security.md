@@ -4,9 +4,11 @@ Security is the top priority. Every phase must keep every box below that applies
 
 ## In transit
 - [ ] TLS 1.2+ everywhere (1.3 preferred); HSTS on every HTTPS endpoint
-- [ ] Phone → Pi: Tailscale (WireGuard) + mTLS client cert + HMAC-signed body
+- [ ] Phone → Pi: home Wi-Fi only ([ADR 0004](adr/0004-home-wifi-uploads.md)); mTLS client cert from a private
+      CA, server cert pinned to Caddy's own CA, HMAC-signed body with a timestamp
 - [ ] Pi → AWS: IoT Core mTLS with a per-device X.509 cert; IoT policy allows publishing to one topic only
-- [ ] No router port forwarding; the Pi's single port (8443, mTLS) is bound to the Tailscale IP only
+- [ ] No router port forwarding; the Pi's single port (8443, mTLS) is bound to its LAN IP only, and the
+      firewall allows it from the home subnet only
 - [ ] S3 bucket policies deny non-TLS requests
 
 ## At rest
