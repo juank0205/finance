@@ -22,3 +22,8 @@ output "repository_url" {
 output "dead_letter_queue" {
   value = aws_sqs_queue.dlq.url
 }
+
+output "deploy_role_arn" {
+  description = "GitHub variable AWS_INGEST_DEPLOY_ROLE_ARN"
+  value       = aws_iam_role.deploy.arn
+}

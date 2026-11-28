@@ -94,6 +94,9 @@ module "iot" {
   table_name       = module.data.table_name
   table_arn        = module.data.table_arn
   alerts_topic_arn = module.security_baseline.alerts_topic_arn
+
+  github_repo              = var.github_repo
+  github_oidc_provider_arn = module.github.oidc_provider_arn
 }
 
 # Dashboard sign-in (Cognito, no self sign-up, TOTP MFA). $0 in the Lite tier.
@@ -178,12 +181,13 @@ output "dashboard_dns_records" {
 # null while enable_web is false; deploy-dashboard builds the dashboard with the VITE_ ones.
 output "github_variables" {
   value = {
-    AWS_PLAN_ROLE_ARN       = module.github.plan_role_arn
-    AWS_API_DEPLOY_ROLE_ARN = module.api.deploy_role_arn
-    AWS_DEPLOY_ROLE_ARN     = one(module.web[*].deploy_role_arn)
-    WEB_BUCKET              = one(module.web[*].bucket)
-    WEB_DISTRIBUTION_ID     = one(module.web[*].distribution_id)
-    VITE_COGNITO_DOMAIN     = module.auth.hosted_ui_url
-    VITE_COGNITO_CLIENT_ID  = module.auth.client_id
+    AWS_PLAN_ROLE_ARN          = module.github.plan_role_arn
+    AWS_API_DEPLOY_ROLE_ARN    = module.api.deploy_role_arn
+    AWS_INGEST_DEPLOY_ROLE_ARN = module.iot.deploy_role_arn
+    AWS_DEPLOY_ROLE_ARN        = one(module.web[*].deploy_role_arn)
+    WEB_BUCKET                 = one(module.web[*].bucket)
+    WEB_DISTRIBUTION_ID        = one(module.web[*].distribution_id)
+    VITE_COGNITO_DOMAIN        = module.auth.hosted_ui_url
+    VITE_COGNITO_CLIENT_ID     = module.auth.client_id
   }
 }

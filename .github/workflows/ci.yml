@@ -173,3 +173,73 @@ jobs:
             exit 1
           fi
           echo "Deployed $NEW (was $old)"
+
+  deploy-ingest:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_INGEST_DEPLOY_ROLE_ARN != ''
+    needs: backend
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # lets the job request the OIDC token AWS trusts
+    concurrency:
+      group: deploy-ingest
+      cancel-in-progress: false
+    env:
+      AWS_REGION: eu-west-3
+      REPOSITORY: finance/cloud-ingest
+      FUNCTION: finance-cloud-ingest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_INGEST_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: docker/setup-buildx-action@v3
+
+      # Same tagging as deploy-api: the git hash of backend/, reused when the backend did not change.
+      # The lambda-event image has no Lambda adapter, so nothing is pulled from ECR Public.
+      - name: Build and push the image
+        id: image
+        run: |
+          tag=$(git rev-parse HEAD:backend)
+          if ! aws ecr describe-images --repository-name "$REPOSITORY" --image-ids imageTag="$tag" >/dev/null 2>&1; then
+            registry="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_REGION.amazonaws.com"
+            aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+            # --provenance/--sbom off: Lambda rejects the multi-manifest index buildx creates otherwise.
+            docker buildx build --platform linux/arm64 --target lambda-event --build-arg CMD=cloud-ingest \
+              --provenance=false --sbom=false -t "$registry/$REPOSITORY:$tag" --push .
+          fi
+          uri=$(aws ecr describe-images --repository-name "$REPOSITORY" --image-ids imageTag="$tag" \
+            --query 'imageDetails[0].[registryId,imageDigest]' --output text |
+            awk -v r="$AWS_REGION" -v repo="$REPOSITORY" '{print $1 ".dkr.ecr." r ".amazonaws.com/" repo "@" $2}')
+          echo "uri=$uri" >> "$GITHUB_OUTPUT"
+
+      # cloud-ingest has no URL: the check invokes it directly with a message of an unknown version.
+      # Refusing it with "unsupported message version" proves the new image starts and reaches the
+      # handler (a start-up failure answers differently), and it writes nothing. A synchronous call
+      # never goes to the dead-letter queue. Otherwise the function goes back to the old image.
+      - name: Deploy and check
+        env:
+          NEW: ${{ steps.image.outputs.uri }}
+        run: |
+          old=$(aws lambda get-function --function-name "$FUNCTION" --query Code.ImageUri --output text)
+          if [ "$old" = "$NEW" ]; then
+            echo "Already running $NEW"
+            exit 0
+          fi
+          deploy() {
+            aws lambda update-function-code --function-name "$FUNCTION" --image-uri "$1" >/dev/null
+            aws lambda wait function-updated-v2 --function-name "$FUNCTION"
+          }
+          deploy "$NEW"
+          aws lambda invoke --function-name "$FUNCTION" --cli-binary-format raw-in-base64-out \
+            --payload '{"v":0,"type":"transaction","event_id":"ci-smoke-test"}' answer.json >/dev/null || true
+          if ! grep -q 'unsupported message version 0' answer.json; then
+            echo "::error::The smoke test answered $(cat answer.json) (want 'unsupported message version 0'). Rolling back to $old"
+            deploy "$old"
+            exit 1
+          fi
+          echo "Deployed $NEW (was $old)"

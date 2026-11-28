@@ -16,7 +16,8 @@
 #
 # The first deploy is two steps, like cloud-api: apply (repository, queue, thing, policy and, once
 # device_csr is set, the certificate), push the image, then apply again with image_digest set to
-# create the function and the rule.
+# create the function and the rule. After that CI deploys every change on main (the deploy role at
+# the end) and Terraform no longer tracks the image.
 
 data "aws_partition" "current" {}
 data "aws_caller_identity" "current" {}
@@ -31,6 +32,7 @@ locals {
   account       = data.aws_caller_identity.current.account_id
   region        = data.aws_region.current.region
   function_name = "${var.name}-cloud-ingest"
+  function_arn  = "arn:${local.partition}:lambda:${local.region}:${local.account}:function:${local.function_name}"
   topic         = "finance/${var.thing_name}/events"
   deploy        = var.image_digest != ""
 }
@@ -270,4 +272,75 @@ resource "aws_iam_role_policy" "rule_errors" {
     Version   = "2012-10-17"
     Statement = [{ Effect = "Allow", Action = "sqs:SendMessage", Resource = aws_sqs_queue.dlq.arn }]
   })
+}
+
+# --- Deploy role for GitHub Actions ---------------------------------------------------------------
+
+data "aws_iam_policy_document" "deploy_trust" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    principals {
+      type        = "Federated"
+      identifiers = [var.github_oidc_provider_arn]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+    # Only workflows running on main may deploy; pull requests and other branches may not.
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:${var.github_repo}:ref:refs/heads/main"]
+    }
+  }
+}
+
+resource "aws_iam_role" "deploy" {
+  name                 = "${var.name}-github-deploy-ingest"
+  assume_role_policy   = data.aws_iam_policy_document.deploy_trust.json
+  max_session_duration = 3600
+}
+
+# Push to this one repository, move this one function to a new image and invoke it for the smoke
+# test (a message it refuses, so nothing is written). It cannot change the function's role,
+# settings, rule or queue, and cannot touch the table.
+data "aws_iam_policy_document" "deploy" {
+  statement {
+    sid       = "EcrLogin"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"] # the action has no resource-level permissions
+  }
+  statement {
+    sid = "PushImage"
+    actions = [
+      "ecr:BatchCheckLayerAvailability",
+      "ecr:InitiateLayerUpload",
+      "ecr:UploadLayerPart",
+      "ecr:CompleteLayerUpload",
+      "ecr:PutImage",
+      "ecr:DescribeImages",
+      # Lambda pulls the image with the caller's permissions when the code is updated.
+      "ecr:BatchGetImage",
+      "ecr:GetDownloadUrlForLayer",
+    ]
+    resources = [aws_ecr_repository.cloud_ingest.arn]
+  }
+  statement {
+    sid = "UpdateFunction"
+    actions = [
+      "lambda:UpdateFunctionCode",
+      "lambda:GetFunction",
+      "lambda:GetFunctionConfiguration",
+      "lambda:InvokeFunction",
+    ]
+    resources = [local.function_arn]
+  }
+}
+
+resource "aws_iam_role_policy" "deploy" {
+  name   = "deploy-cloud-ingest"
+  role   = aws_iam_role.deploy.id
+  policy = data.aws_iam_policy_document.deploy.json
 }

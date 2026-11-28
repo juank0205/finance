@@ -35,3 +35,13 @@ variable "alerts_topic_arn" {
   description = "SNS topic the dead-letter alarm notifies (modules/security-baseline)"
   type        = string
 }
+
+variable "github_repo" {
+  description = "The repo as GitHub's OIDC subject names it: owner@owner_id/name@repo_id"
+  type        = string
+}
+
+variable "github_oidc_provider_arn" {
+  description = "The account's GitHub Actions OIDC provider (modules/github)"
+  type        = string
+}
