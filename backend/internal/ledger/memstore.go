@@ -18,13 +18,15 @@ type MemoryStore struct {
 	txs           map[string]transaction.Transaction
 	dedup         map[string]string // dedup key -> transaction id
 	rules         map[string]Rule
+	reviews       map[string]ReviewItem
 }
 
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{
-		txs:   map[string]transaction.Transaction{},
-		dedup: map[string]string{},
-		rules: map[string]Rule{},
+		txs:     map[string]transaction.Transaction{},
+		dedup:   map[string]string{},
+		rules:   map[string]Rule{},
+		reviews: map[string]ReviewItem{},
 	}
 }
 
@@ -153,4 +155,21 @@ func (m *MemoryStore) DeleteRule(_ context.Context, id string) error {
 	}
 	delete(m.rules, id)
 	return nil
+}
+
+func (m *MemoryStore) PutReviewItem(_ context.Context, r ReviewItem) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.reviews[r.ID] = r
+	return nil
+}
+
+func (m *MemoryStore) ReviewItems(context.Context) ([]ReviewItem, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]ReviewItem, 0, len(m.reviews))
+	for _, r := range m.reviews {
+		out = append(out, r)
+	}
+	return out, nil
 }

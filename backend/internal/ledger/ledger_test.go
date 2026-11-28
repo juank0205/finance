@@ -124,6 +124,26 @@ func TestImportedTransactionsAreReadOnly(t *testing.T) {
 	c.set("2026-11-10 12:00")
 	s := newTestService(store, c)
 
+	statement := transaction.Transaction{
+		ID: "s-1", Kind: transaction.KindExpense, OccurredAt: c.t, AmountMinor: -450, Currency: "EUR",
+		Merchant: "Fresh Market", Source: transaction.SourceStatement, DedupKey: "statement-1",
+	}
+	if err := store.InsertTransaction(ctx, statement); err != nil {
+		t.Fatal(err)
+	}
+	in := TransactionInput{
+		Kind: transaction.KindExpense, AmountMinor: 100, Currency: "EUR", OccurredAt: "2026-11-10T10:00:00Z",
+		Merchant: "x", Category: "other",
+	}
+	if _, err := s.UpdateTransaction(ctx, "s-1", in); !errors.Is(err, ErrReadOnly) {
+		t.Errorf("update: got %v, want ErrReadOnly", err)
+	}
+	if err := s.DeleteTransaction(ctx, "s-1"); !errors.Is(err, ErrReadOnly) {
+		t.Errorf("delete: got %v, want ErrReadOnly", err)
+	}
+
+	// A Wallet payment can be recategorized; it keeps its source and dedup key, so a re-sent copy
+	// from the Pi is still recognized.
 	wallet := transaction.Transaction{
 		ID: "w-1", Kind: transaction.KindExpense, OccurredAt: c.t, AmountMinor: -450, Currency: "EUR",
 		Merchant: "Fresh Market", Source: transaction.SourceWallet, DedupKey: "wallet-1",
@@ -131,15 +151,10 @@ func TestImportedTransactionsAreReadOnly(t *testing.T) {
 	if err := store.InsertTransaction(ctx, wallet); err != nil {
 		t.Fatal(err)
 	}
-	in := TransactionInput{
-		Kind: transaction.KindExpense, AmountMinor: 100, Currency: "EUR", OccurredAt: "2026-11-10T10:00:00Z",
-		Merchant: "x", Category: "other",
-	}
-	if _, err := s.UpdateTransaction(ctx, "w-1", in); !errors.Is(err, ErrReadOnly) {
-		t.Errorf("update: got %v, want ErrReadOnly", err)
-	}
-	if err := s.DeleteTransaction(ctx, "w-1"); !errors.Is(err, ErrReadOnly) {
-		t.Errorf("delete: got %v, want ErrReadOnly", err)
+	in.Category = "groceries"
+	got, err := s.UpdateTransaction(ctx, "w-1", in)
+	if err != nil || got.Category != "groceries" || got.Source != transaction.SourceWallet || got.DedupKey != "wallet-1" {
+		t.Errorf("wallet update: got %+v, %v", got, err)
 	}
 	if err := s.DeleteTransaction(ctx, "missing"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("delete missing: got %v, want ErrNotFound", err)

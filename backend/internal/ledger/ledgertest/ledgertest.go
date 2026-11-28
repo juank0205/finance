@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,13 +55,14 @@ func Run(t *testing.T, newStore func(t *testing.T) ledger.Store) {
 		}
 		want := []ledger.Account{
 			{ID: "sg", Name: "SG", Kind: ledger.AccountCash, Currency: "EUR", OpeningMinor: 338832, OpeningDate: "2026-10-01"},
-			{ID: "visa", Name: "Visa", Kind: ledger.AccountCredit, Currency: "COP", OpeningMinor: -1, OpeningDate: "2026-10-01"},
+			{ID: "visa", Name: "Visa", Kind: ledger.AccountCredit, Currency: "COP", OpeningMinor: -1, OpeningDate: "2026-10-01",
+				Cards: []string{"0392", "1111"}},
 		}
 		if err := s.SaveAccounts(ctx, want); err != nil {
 			t.Fatal(err)
 		}
 		got, err := s.Accounts(ctx)
-		if err != nil || !slices.Equal(got, want) {
+		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("got %v err=%v, want %v", got, err, want)
 		}
 	})
@@ -217,6 +220,30 @@ func Run(t *testing.T, newStore func(t *testing.T) ledger.Store) {
 		}
 		if err := s.DeleteRule(ctx, "r-1"); !errors.Is(err, ledger.ErrNotFound) {
 			t.Errorf("second delete: got %v, want ErrNotFound", err)
+		}
+	})
+
+	t.Run("review items", func(t *testing.T) {
+		s := newStore(t)
+		if got, err := s.ReviewItems(ctx); err != nil || len(got) != 0 {
+			t.Fatalf("empty store: %v err=%v", got, err)
+		}
+		r := ledger.ReviewItem{
+			ID:         strings.Repeat("b", 64),
+			ReceivedAt: time.Date(2026, 11, 28, 19, 20, 48, 512_000_000, time.UTC),
+			Error:      `unrecognized payment text "Your Visa is ready"`,
+			Payload:    `{"title":"Card added","text":"Your Visa is ready"}`,
+		}
+		if err := s.PutReviewItem(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.PutReviewItem(ctx, r); err != nil { // re-sent: replaced, not added
+			t.Fatal(err)
+		}
+		got, err := s.ReviewItems(ctx)
+		if err != nil || len(got) != 1 || !got[0].ReceivedAt.Equal(r.ReceivedAt) || got[0].Payload != r.Payload ||
+			got[0].Error != r.Error || got[0].ID != r.ID {
+			t.Errorf("got %+v err=%v, want [%+v]", got, err, r)
 		}
 	})
 

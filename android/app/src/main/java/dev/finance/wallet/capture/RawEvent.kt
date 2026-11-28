@@ -1,5 +1,6 @@
 package dev.finance.wallet.capture
 
+import androidx.room.AutoMigration
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
@@ -33,6 +34,10 @@ data class RawEvent(
     @ColumnInfo(name = "sub_text") val subText: String,
     /** When this app stored it, epoch milliseconds. */
     @ColumnInfo(name = "captured_at") val capturedAt: Long,
+    /** When the Pi accepted it, epoch milliseconds; null while queued. */
+    @ColumnInfo(name = "uploaded_at") val uploadedAt: Long? = null,
+    /** Why the Pi refused it for good (a 4xx other than 401); such an event is not sent again. */
+    @ColumnInfo(name = "upload_error") val uploadError: String? = null,
 ) {
     companion object {
         fun of(
@@ -84,9 +89,23 @@ interface RawEventDao {
 
     @Query("DELETE FROM raw_events")
     suspend fun deleteAll()
+
+    /** The upload queue, oldest first. */
+    @Query("SELECT * FROM raw_events WHERE uploaded_at IS NULL AND upload_error IS NULL ORDER BY id LIMIT :limit")
+    suspend fun pendingUpload(limit: Int): List<RawEvent>
+
+    @Query("SELECT COUNT(*) FROM raw_events WHERE uploaded_at IS NULL AND upload_error IS NULL")
+    fun observePendingCount(): Flow<Int>
+
+    @Query("UPDATE raw_events SET uploaded_at = :at WHERE id = :id")
+    suspend fun markUploaded(id: Long, at: Long)
+
+    @Query("UPDATE raw_events SET upload_error = :reason WHERE id = :id")
+    suspend fun markRejected(id: Long, reason: String)
 }
 
-@Database(entities = [RawEvent::class], version = 1)
+// Version 2 adds the upload columns; both are nullable, so Room migrates without code.
+@Database(entities = [RawEvent::class], version = 2, autoMigrations = [AutoMigration(from = 1, to = 2)])
 abstract class WalletDb : RoomDatabase() {
     abstract fun rawEvents(): RawEventDao
 }

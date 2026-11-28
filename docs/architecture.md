@@ -7,18 +7,22 @@ categories, net worth and fixing failed parses, happens in the cloud dashboard. 
 ## Data flow
 
 1. **Phone.** A Google Wallet payment posts a notification. The Android app's `NotificationListenerService`
-   captures it, queues it in Room, signs it (HMAC) and POSTs it to the Pi over Tailscale with a
-   client certificate.
+   captures it, queues it in Room, signs it (HMAC) and POSTs it to the Pi over the home Wi-Fi with a
+   client certificate. Away from home it stays queued and goes up within seconds of joining the Wi-Fi
+   ([ADR 0004](adr/0004-home-wifi-uploads.md)).
 2. **Pi, ingest.** Caddy verifies the client cert (port 8443) and forwards to `ingest-api`, which
    checks the HMAC and stores the payload untouched in `raw_events`.
 3. **Pi, parse.** `parser` (no network access) turns pending raw events into `transactions`: kind,
    amount in minor units, currency, merchant, card last 4 and a `dedup_key`. It does not categorize.
    Events it cannot parse are marked `failed`.
-4. **Pi to AWS.** `uploader` publishes unsynced transactions, and failed raw events, to IoT Core (MQTT,
-   mTLS with the device X.509 cert) and marks them synced on ack.
-5. **AWS, ingest.** An IoT rule sends messages to SQS. `cloud-ingest` (Lambda) assigns a category from
-   the user's rules, upserts by `dedup_key` into DynamoDB, updates monthly aggregates and archives raw
-   JSON to S3. Failed raw events become review items. Poison messages land in a dead-letter queue.
+4. **Pi to AWS.** `uploader` publishes each unsynced transaction, and each failed raw event, as one
+   message to IoT Core's HTTPS endpoint (mTLS with the device X.509 cert, whose policy allows publishing
+   to `finance/<thing>/events` only) and marks it synced once IoT Core accepts it.
+5. **AWS, ingest.** An IoT rule invokes `cloud-ingest` (Lambda) with each message. A payment is booked on
+   the account whose cards include the payment's card, with the category of the latest earlier entry
+   at the same merchant, under an id derived from its `dedup_key`, so a re-sent one is stored once. A
+   failed raw event becomes a review item. Lambda retries a failure twice, then moves the message to a
+   dead-letter queue whose alarm emails the alert address.
 6. **AWS, dashboard.** CloudFront serves the React build from a private S3 bucket. The browser signs
    in with Cognito (hosted page, PKCE) and calls `cloud-api` (Lambda) at `/api` on the same domain:
    CloudFront forwards it to the function's URL, signed with Origin Access Control, and the URL
@@ -33,7 +37,7 @@ categories, net worth and fixing failed parses, happens in the cloud dashboard. 
    dedup key `recurring:<rule>:<date>` makes a repeated run harmless. Rules are for direct debits and
    transfers; card payments already arrive from the phone.
 
-**Source of truth:** DynamoDB in AWS. The Pi's Postgres is an outbox and raw-event archive: it buffers
+**Source of truth:** DynamoDB in AWS. The Pi's SQLite file is an outbox and raw-event archive: it buffers
 while AWS is unreachable and keeps the original notification text so a fixed parser can re-run. Data
 only flows Pi → AWS, never back, so there are no sync conflicts.
 
@@ -52,7 +56,10 @@ only flows Pi → AWS, never back, so there are no sync conflicts.
 
 | Network | Members | Internet |
 |---|---|---|
-| `public` | caddy | published port 8443 only, bound to the Tailscale IP |
+| `public` | caddy | published port 8443 only, bound to the Pi's LAN IP |
 | `front` | caddy, ingest-api | no |
-| `data` | ingest-api, parser, uploader, postgres | no |
 | `egress` | uploader | yes (IoT Core) |
+| none | parser | no network at all |
+
+`ingest-api`, `parser` and `uploader` reach the database as a file on the shared `edge-data` volume,
+not over a network ([ADR 0003](adr/0003-edge-sqlite.md)).

@@ -24,6 +24,11 @@ import androidx.core.net.toUri
 import dev.finance.wallet.capture.Diagnostics
 import dev.finance.wallet.capture.WalletListenerService
 import dev.finance.wallet.ui.MainScreen
+import dev.finance.wallet.ui.UploadUi
+import dev.finance.wallet.upload.Keys
+import dev.finance.wallet.upload.SetupStore
+import dev.finance.wallet.upload.UploadStatus
+import dev.finance.wallet.upload.Uploads
 import dev.finance.wallet.ui.theme.FinanceWalletTheme
 import kotlinx.coroutines.launch
 
@@ -31,6 +36,9 @@ class MainActivity : ComponentActivity() {
     // Both are settings the user changes outside the app, so they are read again on every resume.
     private var accessGranted by mutableStateOf(false)
     private var batteryExempt by mutableStateOf(false)
+    private var keyReady by mutableStateOf(false)
+    private var uploadTarget by mutableStateOf<String?>(null)
+    private var uploadMessage by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +49,8 @@ class MainActivity : ComponentActivity() {
                 val events by app.db.rawEvents().observeRecent().collectAsState(initial = emptyList())
                 val connected by Diagnostics.connected.collectAsState()
                 val appsSeen by Diagnostics.appsSeen.collectAsState()
+                val pending by app.db.rawEvents().observePendingCount().collectAsState(initial = 0)
+                val status by UploadStatus.state.collectAsState()
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     MainScreen(
                         accessGranted = accessGranted,
@@ -48,6 +58,10 @@ class MainActivity : ComponentActivity() {
                         batteryExempt = batteryExempt,
                         events = events,
                         appsSeen = appsSeen,
+                        upload = UploadUi(keyReady, uploadTarget, pending, status, uploadMessage),
+                        onSaveCsr = ::saveCsr,
+                        onImportSetup = ::importSetup,
+                        onUploadNow = { Uploads.kick(app, now = true) },
                         onGrantAccess = ::openAccessSettings,
                         onBatteryExempt = ::requestBatteryExemption,
                         onClear = { app.scope.launch { app.db.rawEvents().deleteAll() } },
@@ -62,6 +76,37 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         accessGranted = packageName in NotificationManagerCompat.getEnabledListenerPackages(this)
         batteryExempt = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        val app = application as WalletApp
+        app.scope.launch {
+            keyReady = Keys.clientPublicKey() != null
+            uploadTarget = runCatching { SetupStore.load(app) }.getOrNull()?.url?.toString()
+        }
+    }
+
+    // Keystore work runs off the main thread; Compose state may be written from any thread.
+    private fun saveCsr() {
+        val app = application as WalletApp
+        app.scope.launch {
+            uploadMessage = runCatching { SetupStore.writeCsr(app) }.fold(
+                onSuccess = { "CSR saved. On the PC: adb pull ${it.absolutePath}" },
+                onFailure = { "Could not create the key: ${it.message}" },
+            )
+            keyReady = Keys.clientPublicKey() != null
+        }
+    }
+
+    private fun importSetup() {
+        val app = application as WalletApp
+        app.scope.launch {
+            uploadMessage = runCatching { SetupStore.importDropped(app) }.fold(
+                onSuccess = {
+                    uploadTarget = it.url.toString()
+                    Uploads.kick(app)
+                    "Setup imported; setup.json deleted."
+                },
+                onFailure = { "Import failed: ${it.message}" },
+            )
+        }
     }
 
     private fun openAccessSettings() {

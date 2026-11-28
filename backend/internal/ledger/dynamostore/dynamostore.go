@@ -32,6 +32,7 @@ const (
 	pkTx         = "TX"
 	pkRule       = "RULE"
 	pkMeta       = "META"
+	pkReview     = "REVIEW"
 	skCategories = "categories"
 	skAccounts   = "accounts"
 	indexByTime  = "by_time"
@@ -63,6 +64,12 @@ type ruleItem struct {
 	SK string `json:"sk"`
 	ledger.Rule
 	Through string `json:"through,omitempty"` // ledger.Rule hides it from the API
+}
+
+type reviewItem struct {
+	PK string `json:"pk"`
+	SK string `json:"sk"`
+	ledger.ReviewItem
 }
 
 type categoriesItem struct {
@@ -299,4 +306,27 @@ func CreateTable(ctx context.Context, db *dynamodb.Client, table string) error {
 		return fmt.Errorf("creating table %s: %w", table, err)
 	}
 	return dynamodb.NewTableExistsWaiter(db).Wait(ctx, &dynamodb.DescribeTableInput{TableName: &table}, time.Minute)
+}
+
+func (s *Store) PutReviewItem(ctx context.Context, r ledger.ReviewItem) error {
+	return s.put(ctx, reviewItem{pkReview, r.ID, r}, "")
+}
+
+func (s *Store) ReviewItems(ctx context.Context) ([]ledger.ReviewItem, error) {
+	items, err := s.query(ctx, &dynamodb.QueryInput{
+		KeyConditionExpression:    aws.String("pk = :pk"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{":pk": &types.AttributeValueMemberS{Value: pkReview}},
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ledger.ReviewItem, 0, len(items))
+	for _, m := range items {
+		var it reviewItem
+		if err := decode(m, &it); err != nil {
+			return nil, err
+		}
+		out = append(out, it.ReviewItem)
+	}
+	return out, nil
 }

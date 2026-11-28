@@ -39,6 +39,7 @@ const CURRENCY = 'EUR'
 const CARD = '4821'
 const LATENCY_MS = 250
 const MAX_ACCOUNTS = 12
+const MAX_CARDS = 5
 const MAX_AMOUNT_MINOR = 100_000_000_00 // 100 million: anything above it is a typo
 // Stand in for cloud-api's tables. Per browser only.
 const CATEGORIES_KEY = 'finance.demo.categories.v2'
@@ -422,6 +423,7 @@ function validateAccounts(list: Account[], old: Account[]): Account[] {
   if (list.length > MAX_ACCOUNTS) throw new Error(`At most ${MAX_ACCOUNTS} accounts`)
   const ids = new Set<string>()
   const names = new Set<string>()
+  const cardOwner = new Map<string, string>()
   return list.map((a) => {
     if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(a.id ?? '') || ids.has(a.id)) throw new Error('Every account needs its own id')
     const name = a.name?.trim() ?? ''
@@ -438,10 +440,18 @@ function validateAccounts(list: Account[], old: Account[]): Account[] {
       throw new Error('Opening balance is too large')
     }
     if (!validDay(a.opening_date ?? '')) throw new Error('Invalid opening date')
+    const cards = (a.cards ?? []).map((c) => c.trim())
+    if (cards.length > MAX_CARDS) throw new Error(`At most ${MAX_CARDS} cards per account`)
+    for (const c of cards) {
+      if (!/^[0-9]{4}$/.test(c)) throw new Error('A card is its last 4 digits')
+      const other = cardOwner.get(c)
+      if (other) throw new Error(`Card ${c} is already on ${other}`)
+      cardOwner.set(c, name)
+    }
     ids.add(a.id)
     names.add(name.toLowerCase())
     const { id, kind, currency, opening_minor, opening_date } = a
-    return { id, name, kind, currency, opening_minor, opening_date }
+    return { id, name, kind, currency, opening_minor, opening_date, ...(cards.length ? { cards } : {}) }
   })
 }
 
@@ -928,7 +938,8 @@ function delay<T>(value: () => T, signal?: AbortSignal): Promise<T> {
 function manualEntry(id: string): { list: Transaction[]; index: number } {
   const list = loadManual()
   const index = list.findIndex((t) => t.id === id)
-  if (index < 0) throw new Error('Only manual and recurring entries can be changed')
+  // Generated Wallet entries are not stored, so in demo mode only form entries can change.
+  if (index < 0) throw new Error('Demo mode: only entries added here can be changed')
   return { list, index }
 }
 

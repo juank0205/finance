@@ -7,15 +7,17 @@ parses them and syncs clean transactions to a low-cost serverless AWS backend. T
 the cloud dashboard is where you view everything, add manual entries and manage categories.
 
 ```
-Android (Kotlin) ──mTLS──▶ Raspberry Pi (Docker Compose)  ──mTLS/MQTT──▶ AWS IoT Core ─▶ SQS ─▶ Lambda ─▶ DynamoDB + S3
+Android (Kotlin) ──mTLS──▶ Raspberry Pi (Docker Compose)  ──mTLS/HTTPS──▶ AWS IoT Core ─rule─▶ Lambda ─▶ DynamoDB      
                            caddy · ingest-api · parser                                                        │
-                           uploader · postgres (outbox)        Browser ─▶ CloudFront ─▶ S3 dashboard           │
+                           uploader · sqlite (outbox)          Browser ─▶ CloudFront ─▶ S3 dashboard           │
                                                                            └ /api ─OAC▶ Function URL ─▶ Lambda ◀─┘
 ```
 
 See [docs/architecture.md](docs/architecture.md), [docs/security.md](docs/security.md),
-[docs/adr/0001-stack.md](docs/adr/0001-stack.md) and
-[docs/adr/0002-cloud-owns-user-data.md](docs/adr/0002-cloud-owns-user-data.md).
+[docs/adr/0001-stack.md](docs/adr/0001-stack.md),
+[docs/adr/0002-cloud-owns-user-data.md](docs/adr/0002-cloud-owns-user-data.md),
+[docs/adr/0003-edge-sqlite.md](docs/adr/0003-edge-sqlite.md) and
+[docs/adr/0004-home-wifi-uploads.md](docs/adr/0004-home-wifi-uploads.md).
 
 ## Layout
 
@@ -26,9 +28,9 @@ See [docs/architecture.md](docs/architecture.md), [docs/security.md](docs/securi
 | `backend/cmd/ingest-api` | Receives phone events (behind mTLS) | edge |
 | `backend/cmd/parser` | raw events → clean transactions (no internet) | edge |
 | `backend/cmd/uploader` | Syncs transactions to AWS IoT Core | edge |
-| `backend/cmd/cloud-ingest` | SQS consumer → DynamoDB/S3 | Lambda |
+| `backend/cmd/cloud-ingest` | Books what the Pi uploads (IoT rule → DynamoDB) | Lambda |
 | `backend/cmd/cloud-api` | Dashboard API, including manual entries and categories | Lambda |
-| `backend/migrations` | Edge Postgres schema (raw events + outbox) | PostgreSQL 18 |
+| `backend/internal/edgedb` | Edge database: raw events + outbox, schema migrations | SQLite |
 | `edge/` | Pi runtime: Compose file, Caddy, secrets | Docker Compose, Caddy |
 | `frontend/cloud-dashboard` | Dashboard: charts, net worth, manual entries, categories | React + Vite + TS |
 | `infra/terraform` | AWS infrastructure | Terraform |
@@ -44,10 +46,10 @@ See [docs/architecture.md](docs/architecture.md), [docs/security.md](docs/securi
 ## Roadmap
 
 - [ ] **0** AWS account hardening, Terraform bootstrap, `security-baseline` module, CI plan role ([guide](docs/phase-0.md))
-- [ ] **1** Pi: OS with LUKS, Ansible roles (base, tailscale, docker)
-- [ ] **2** Android listener app → `ingest-api` → `parser` → Postgres
+- [ ] **1** Pi: OS with LUKS, fixed LAN IP, Ansible roles (base, docker, app)
+- [ ] **2** Android listener app → `ingest-api` → `parser` → SQLite
 - [ ] **3** ~~Edge admin UI~~ dropped: everything a person does moved to the cloud ([ADR 0002](docs/adr/0002-cloud-owns-user-data.md))
-- [ ] **4** `uploader` → IoT Core → SQS → `cloud-ingest` → DynamoDB/S3 (`data`, `iot` modules)
+- [ ] **4** `uploader` → IoT Core → `cloud-ingest` → DynamoDB (`data`, `iot` modules)
 - [ ] **5** Cloud dashboard + `cloud-api` (`api`, `web` modules): Cognito sign-in with MFA, real API on Lambda with CD ([guide](docs/deploy-api.md)), hosting on CloudFront with CD ([guide](docs/deploy-dashboard.md))
 - [ ] **5b** In the dashboard: statement upload (done: Société Générale, Revolut, Bancolombia; categories learned from earlier imports), categorization rules, review of failed parses
 - [ ] **6** CD pipeline: image builds, scanning, signed deploys

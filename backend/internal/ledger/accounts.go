@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -16,12 +17,18 @@ import (
 // maxAccounts keeps the net worth card readable.
 const maxAccounts = 12
 
+// maxCards per account: a debit card, a credit card and a few replacements.
+const maxCards = 5
+
+var cardRe = regexp.MustCompile(`^[0-9]{4}$`)
+
 func validateAccounts(list, old []Account) ([]Account, error) {
 	if len(list) > maxAccounts {
 		return nil, ValidationError(fmt.Sprintf("At most %d accounts", maxAccounts))
 	}
 	ids := map[string]bool{}
 	names := map[string]bool{}
+	cardOwner := map[string]string{} // a card's payments can only go to one account
 	out := make([]Account, 0, len(list))
 	for _, a := range list {
 		if !categoryID.MatchString(a.ID) || ids[a.ID] {
@@ -50,6 +57,25 @@ func validateAccounts(list, old []Account) ([]Account, error) {
 		if _, ok := parseDay(a.OpeningDate); !ok {
 			return nil, ValidationError("Invalid opening date")
 		}
+		if len(a.Cards) > maxCards {
+			return nil, ValidationError(fmt.Sprintf("At most %d cards per account", maxCards))
+		}
+		cards := make([]string, 0, len(a.Cards))
+		for _, c := range a.Cards {
+			c = strings.TrimSpace(c)
+			if !cardRe.MatchString(c) {
+				return nil, ValidationError("A card is its last 4 digits")
+			}
+			if other, ok := cardOwner[c]; ok {
+				return nil, ValidationError(fmt.Sprintf("Card %s is already on %s", c, other))
+			}
+			cardOwner[c] = name
+			cards = append(cards, c)
+		}
+		a.Cards = nil
+		if len(cards) > 0 {
+			a.Cards = cards
+		}
 		ids[a.ID], names[strings.ToLower(name)] = true, true
 		a.Name = name
 		out = append(out, a)
@@ -74,6 +100,17 @@ func (s *Service) SaveAccounts(ctx context.Context, list []Account) ([]Account, 
 		return nil, err
 	}
 	return clean, s.store.SaveAccounts(ctx, clean)
+}
+
+// accountForCard returns the account a card draws on, or nil.
+func accountForCard(list []Account, last4 string) *Account {
+	if last4 == "" {
+		return nil
+	}
+	if i := slices.IndexFunc(list, func(a Account) bool { return slices.Contains(a.Cards, last4) }); i >= 0 {
+		return &list[i]
+	}
+	return nil
 }
 
 func findAccount(list []Account, id string) *Account {

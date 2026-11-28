@@ -5,11 +5,12 @@ import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import dev.finance.wallet.WalletApp
+import dev.finance.wallet.upload.Uploads
 import kotlinx.coroutines.launch
 
 /**
  * Receives every notification once the user grants notification access, and stores the ones from
- * [capturedPackages]. Content from any other app is dropped without being stored.
+ * [capturedPackages] and queues them for upload. Content from any other app is dropped without being stored.
  */
 class WalletListenerService : NotificationListenerService() {
 
@@ -31,7 +32,9 @@ class WalletListenerService : NotificationListenerService() {
         if (!shouldCapture(sbn.packageName, sbn.notification.flags)) return
         val event = sbn.toRawEvent(capturedAt = System.currentTimeMillis())
         val app = application as WalletApp
-        app.scope.launch { app.db.rawEvents().insert(event) }
+        app.scope.launch {
+            if (app.db.rawEvents().insert(event) != -1L) Uploads.kick(app)
+        }
     }
 }
 
