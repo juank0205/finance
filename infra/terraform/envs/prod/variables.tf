@@ -43,3 +43,15 @@ variable "cloud_api_image_digest" {
   type        = string
   default     = ""
 }
+
+variable "iot_device_csr_file" {
+  description = "Path to the Pi's certificate request (its key never leaves the device); empty = no certificate yet"
+  type        = string
+  default     = ""
+}
+
+variable "cloud_ingest_image_digest" {
+  description = "sha256:... digest of the cloud-ingest image in ECR; empty = repository only, no function or rule"
+  type        = string
+  default     = ""
+}

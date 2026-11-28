@@ -15,11 +15,14 @@ categories, net worth and fixing failed parses, happens in the cloud dashboard. 
 3. **Pi, parse.** `parser` (no network access) turns pending raw events into `transactions`: kind,
    amount in minor units, currency, merchant, card last 4 and a `dedup_key`. It does not categorize.
    Events it cannot parse are marked `failed`.
-4. **Pi to AWS.** `uploader` publishes unsynced transactions, and failed raw events, to IoT Core (MQTT,
-   mTLS with the device X.509 cert) and marks them synced on ack.
-5. **AWS, ingest.** An IoT rule sends messages to SQS. `cloud-ingest` (Lambda) assigns a category from
-   the user's rules, upserts by `dedup_key` into DynamoDB, updates monthly aggregates and archives raw
-   JSON to S3. Failed raw events become review items. Poison messages land in a dead-letter queue.
+4. **Pi to AWS.** `uploader` publishes each unsynced transaction, and each failed raw event, as one
+   message to IoT Core's HTTPS endpoint (mTLS with the device X.509 cert, whose policy allows publishing
+   to `finance/<thing>/events` only) and marks it synced once IoT Core accepts it.
+5. **AWS, ingest.** An IoT rule invokes `cloud-ingest` (Lambda) with each message. A payment is booked on
+   the account whose cards include the payment's card, with the category of the latest earlier entry
+   at the same merchant, under an id derived from its `dedup_key`, so a re-sent one is stored once. A
+   failed raw event becomes a review item. Lambda retries a failure twice, then moves the message to a
+   dead-letter queue whose alarm emails the alert address.
 6. **AWS, dashboard.** CloudFront serves the React build from a private S3 bucket. The browser signs
    in with Cognito (hosted page, PKCE) and calls `cloud-api` (Lambda) at `/api` on the same domain:
    CloudFront forwards it to the function's URL, signed with Origin Access Control, and the URL

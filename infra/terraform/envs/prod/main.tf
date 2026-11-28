@@ -83,10 +83,18 @@ module "data" {
   name   = local.name
 }
 
-# module "iot" {                 # phase 4
-#   source = "../../modules/iot"
-#   name   = local.name
-# }
+# The Pi's uploads: IoT Core thing + certificate + one-topic policy, a rule invoking cloud-ingest, a
+# dead-letter queue with an alarm. A fraction of a cent a month (IoT Core messages); the rest is
+# inside always-free allowances.
+module "iot" {
+  source           = "../../modules/iot"
+  name             = local.name
+  device_csr       = var.iot_device_csr_file != "" ? file(var.iot_device_csr_file) : ""
+  image_digest     = var.cloud_ingest_image_digest
+  table_name       = module.data.table_name
+  table_arn        = module.data.table_arn
+  alerts_topic_arn = module.security_baseline.alerts_topic_arn
+}
 
 # Dashboard sign-in (Cognito, no self sign-up, TOTP MFA). $0 in the Lite tier.
 module "auth" {
@@ -126,6 +134,22 @@ output "dashboard_env" {
 
 output "cloud_api_repository" {
   value = module.api.repository_url
+}
+
+output "cloud_ingest_repository" {
+  value = module.iot.repository_url
+}
+
+# IOT_ENDPOINT and IOT_TOPIC for edge/.env; the certificate goes to edge/secrets/iot-device.crt.
+output "iot" {
+  value = {
+    endpoint = module.iot.endpoint
+    topic    = module.iot.topic
+  }
+}
+
+output "iot_device_certificate_pem" {
+  value = module.iot.device_certificate_pem
 }
 
 output "user_pool_id" {
