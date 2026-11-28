@@ -22,32 +22,12 @@ import (
 	"time"
 
 	"finance/internal/edgedb"
+	"finance/internal/outbox"
 	"finance/internal/transaction"
 )
 
 // BatchSize caps how many items one pass publishes.
 const BatchSize = 50
-
-// Version is the message format; cloud-ingest rejects others.
-const Version = 1
-
-// Message is one item on the wire. Exactly one of Transaction and Failed is set.
-type Message struct {
-	V    int    `json:"v"`
-	Type string `json:"type"` // "transaction" or "failed"
-	// EventID is the phone's fingerprint of the notification it came from: unique across Pis and
-	// database resets, so cloud-ingest can key review items on it.
-	EventID     string                   `json:"event_id"`
-	Transaction *transaction.Transaction `json:"transaction,omitempty"`
-	Failed      *Failed                  `json:"failed,omitempty"`
-}
-
-// Failed is a raw event the parser could not read.
-type Failed struct {
-	ReceivedAt time.Time       `json:"received_at"`
-	Error      string          `json:"error"`
-	Payload    json.RawMessage `json:"payload"` // the notification as the phone sent it
-}
 
 // Publisher delivers one message; an error means it was not accepted and must be retried.
 type Publisher interface {
@@ -113,10 +93,10 @@ func Pass(ctx context.Context, db *sql.DB, pub Publisher) (Result, error) {
 
 type outgoing struct {
 	id  int64
-	msg Message
+	msg outbox.Message
 }
 
-func publish(ctx context.Context, db *sql.DB, pub Publisher, m Message, table string, id int64) error {
+func publish(ctx context.Context, db *sql.DB, pub Publisher, m outbox.Message, table string, id int64) error {
 	body, err := json.Marshal(m)
 	if err != nil {
 		return err
@@ -152,7 +132,7 @@ func unsyncedTransactions(ctx context.Context, db *sql.DB, limit int) ([]outgoin
 			return nil, fmt.Errorf("transaction %d occurred_at: %w", o.id, err)
 		}
 		t.Kind, t.Source = transaction.Kind(kind), transaction.Source(source)
-		o.msg.V, o.msg.Type, o.msg.Transaction = Version, "transaction", &t
+		o.msg.V, o.msg.Type, o.msg.Transaction = outbox.Version, outbox.TypeTransaction, &t
 		out = append(out, o)
 	}
 	return out, rows.Err()
@@ -171,7 +151,7 @@ func unsyncedFailed(ctx context.Context, db *sql.DB, limit int) ([]outgoing, err
 	var out []outgoing
 	for rows.Next() {
 		var o outgoing
-		var f Failed
+		var f outbox.Failed
 		var received, payload string
 		if err := rows.Scan(&o.id, &o.msg.EventID, &received, &f.Error, &payload); err != nil {
 			return nil, err
@@ -180,7 +160,7 @@ func unsyncedFailed(ctx context.Context, db *sql.DB, limit int) ([]outgoing, err
 			return nil, fmt.Errorf("raw event %d received_at: %w", o.id, err)
 		}
 		f.Payload = json.RawMessage(payload)
-		o.msg.V, o.msg.Type, o.msg.Failed = Version, "failed", &f
+		o.msg.V, o.msg.Type, o.msg.Failed = outbox.Version, outbox.TypeFailed, &f
 		out = append(out, o)
 	}
 	return out, rows.Err()

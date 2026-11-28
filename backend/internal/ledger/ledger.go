@@ -99,8 +99,11 @@ func kindOf(t transaction.Transaction) transaction.Kind {
 	return transaction.KindIncome
 }
 
+// editable: everything but statement-sourced entries. A Wallet payment keeps its source and dedup key
+// when edited, so the Pi re-sending it does not create a second one.
 func editable(t transaction.Transaction) bool {
-	return t.Source == transaction.SourceManual || t.Source == transaction.SourceRecurring
+	return t.Source == transaction.SourceManual || t.Source == transaction.SourceRecurring ||
+		t.Source == transaction.SourceWallet
 }
 
 // nonNil makes empty lists encode as [] instead of null.

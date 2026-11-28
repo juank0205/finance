@@ -120,6 +120,17 @@ type Account struct {
 	Currency     string      `json:"currency"`      // fixed once the account exists
 	OpeningMinor int64       `json:"opening_minor"` // balance at the start of OpeningDate
 	OpeningDate  string      `json:"opening_date"`  // YYYY-MM-DD
+	// Cards are the last 4 digits of the payment cards that draw on this account. A Google Wallet
+	// payment made with one of them is booked here.
+	Cards []string `json:"cards,omitempty"`
+}
+
+// ReviewItem is a notification the Pi could not parse, kept for the person to look at.
+type ReviewItem struct {
+	ID         string    `json:"id"` // the phone's fingerprint of the notification
+	ReceivedAt time.Time `json:"received_at"`
+	Error      string    `json:"error"`   // why the parser refused it
+	Payload    string    `json:"payload"` // the notification as JSON, as the phone sent it
 }
 
 // Rates converts between currencies. internal/fx implements it with daily reference rates.
@@ -235,4 +246,8 @@ type Store interface {
 	Rule(ctx context.Context, id string) (Rule, error)
 	PutRule(ctx context.Context, r Rule) error
 	DeleteRule(ctx context.Context, id string) error
+
+	// PutReviewItem stores r, replacing an item with the same id (a re-sent event).
+	PutReviewItem(ctx context.Context, r ReviewItem) error
+	ReviewItems(ctx context.Context) ([]ReviewItem, error)
 }

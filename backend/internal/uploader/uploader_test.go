@@ -17,12 +17,13 @@ import (
 
 	"finance/internal/edgedb"
 	"finance/internal/edgeparse"
+	"finance/internal/outbox"
 	"finance/internal/wallet"
 )
 
 // fakePublisher records messages and fails from the failAt-th call on (0 = never).
 type fakePublisher struct {
-	got    []Message
+	got    []outbox.Message
 	calls  int
 	failAt int
 }
@@ -32,7 +33,7 @@ func (f *fakePublisher) Publish(_ context.Context, payload []byte) error {
 	if f.failAt > 0 && f.calls >= f.failAt {
 		return errors.New("no internet")
 	}
-	var m Message
+	var m outbox.Message
 	if err := json.Unmarshal(payload, &m); err != nil {
 		return err
 	}
@@ -83,7 +84,7 @@ func TestPassPublishesTransactionsAndFailedEvents(t *testing.T) {
 	}
 
 	tx, failed := pub.got[0], pub.got[1]
-	if tx.V != Version || tx.Type != "transaction" || tx.EventID != strings.Repeat("a", 64) || tx.Transaction == nil {
+	if tx.V != outbox.Version || tx.Type != outbox.TypeTransaction || tx.EventID != strings.Repeat("a", 64) || tx.Transaction == nil {
 		t.Fatalf("transaction message = %+v", tx)
 	}
 	got := *tx.Transaction
@@ -92,7 +93,7 @@ func TestPassPublishesTransactionsAndFailedEvents(t *testing.T) {
 		!got.OccurredAt.Equal(time.Date(2026, 11, 27, 13, 8, 16, 0, time.UTC)) {
 		t.Errorf("transaction = %+v", got)
 	}
-	if failed.Type != "failed" || failed.Failed == nil || !strings.Contains(failed.Failed.Error, "Your Visa is ready") ||
+	if failed.Type != outbox.TypeFailed || failed.Failed == nil || !strings.Contains(failed.Failed.Error, "Your Visa is ready") ||
 		!strings.Contains(string(failed.Failed.Payload), `"title":"Card added"`) {
 		t.Errorf("failed message = %+v", failed)
 	}
